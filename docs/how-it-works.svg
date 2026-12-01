@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 178" width="860" role="img" aria-label="How a session moves: cas starts Claude Code on an account with room; when a turn ends at the threshold or on a rate limit a hook asks cas to move; cas reopens the same conversation on the next account">
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}.t{font-size:15px;font-weight:600}.b{font-size:13px}.n{font-size:13px;font-weight:700}</style>
+<rect width="860" height="178" rx="12" fill="#0d1117"/><rect x=".5" y=".5" width="859" height="177" rx="12" fill="none" stroke="#30363d"/>
+<rect x="22.0" y="22" width="249.3" height="134" rx="10" fill="#161b22" stroke="#30363d"/>
+<circle cx="50.0" cy="52" r="12" fill="#f0a020"/><text class="n" x="50.0" y="56" text-anchor="middle" fill="#0d1117">1</text>
+<text class="t" x="72.0" y="57" fill="#e6edf3">Start</text>
+<text class="b" x="40.0" y="88" fill="#9da7b3">You type claude.</text>
+<text class="b" x="40.0" y="108" fill="#9da7b3">cas starts Claude Code on</text>
+<text class="b" x="40.0" y="128" fill="#9da7b3">an account that has room.</text>
+<path d="M277.3 89.0 h22 m-7 -6 l7 6 l-7 6" fill="none" stroke="#f0a020" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="305.3" y="22" width="249.3" height="134" rx="10" fill="#161b22" stroke="#30363d"/>
+<circle cx="333.3" cy="52" r="12" fill="#f0a020"/><text class="n" x="333.3" y="56" text-anchor="middle" fill="#0d1117">2</text>
+<text class="t" x="355.3" y="57" fill="#e6edf3">Watch</text>
+<text class="b" x="323.3" y="88" fill="#9da7b3">A turn ends with the account</text>
+<text class="b" x="323.3" y="108" fill="#9da7b3">at 90%, or dies of a rate limit.</text>
+<text class="b" x="323.3" y="128" fill="#9da7b3">A hook asks cas to move.</text>
+<path d="M560.7 89.0 h22 m-7 -6 l7 6 l-7 6" fill="none" stroke="#f0a020" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="588.7" y="22" width="249.3" height="134" rx="10" fill="#161b22" stroke="#30363d"/>
+<circle cx="616.7" cy="52" r="12" fill="#f0a020"/><text class="n" x="616.7" y="56" text-anchor="middle" fill="#0d1117">3</text>
+<text class="t" x="638.7" y="57" fill="#e6edf3">Move</text>
+<text class="b" x="606.7" y="88" fill="#9da7b3">cas stops Claude and reopens</text>
+<text class="b" x="606.7" y="108" fill="#9da7b3">the same conversation on the</text>
+<text class="b" x="606.7" y="128" fill="#9da7b3">next account with --resume.</text>
+</svg>

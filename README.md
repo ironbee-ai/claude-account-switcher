@@ -159,22 +159,9 @@ Polling is off by default.
 
 ## How it works
 
-```mermaid
-sequenceDiagram
-    participant You
-    participant cas as cas run
-    participant A as Claude Code (account A)
-    participant B as Claude Code (account B)
-
-    You->>cas: claude
-    cas->>A: start on the account with room
-    A-->>cas: status line reports limits
-    Note over A: turn ends at 90% or more,<br/>or dies of a rate limit
-    A-->>cas: hook leaves a move request
-    cas->>A: stop
-    cas->>B: claude --resume (same conversation)
-    B-->>You: carry on
-```
+<p align="center">
+  <img src="docs/how-it-works.svg" width="820" alt="How a session moves: cas starts Claude Code on an account with room; when a turn ends at the threshold or on a rate limit, a hook asks cas to move; cas reopens the same conversation on the next account">
+</p>
 
 An account is a Claude Code config folder with its own login:
 
