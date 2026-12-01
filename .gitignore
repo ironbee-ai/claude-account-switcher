@@ -1,0 +1,5 @@
+/target
+.DS_Store
+
+# Local working notes, not part of the project.
+/PLAN.md

@@ -1,0 +1,134 @@
+# cas — Claude hesap değiştirici
+
+English: [README.md](README.md). Anthropic ile bağlantılı ya da onun onayladığı bir araç değildir.
+
+Bir Mac'te birden çok Claude hesabını yan yana tutar, her hesabın 5 saatlik ve 7 günlük limitini izler ve `claude`'u yeri olan hesapla başlatır. Menü çubuğu uygulaması hesapları ve limitleri gösterir.
+
+Girişleri `cas` yönetmez: her hesap, Claude Code'un kendi `claude auth login` akışıyla ayrı bir `CLAUDE_CONFIG_DIR` klasörüne giriş yapar ve `cas` yalnızca hangi klasörle başlatılacağını seçer. Token'ları kopyalamaz, saklamaz, yenilemez. Tek istisna isteğe bağlıdır: `cas poll on` açıksa, hesabın limitini sormak için token'ı okuyup yalnız Anthropic'e gönderir.
+
+## Kurulum
+
+Gereken: macOS, Rust araç zinciri (1.92 ya da yenisi), Claude Code (`claude` PATH'te).
+
+```bash
+cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar
+```
+
+```bash
+cas setup
+```
+
+`cas setup` üç şey yapar:
+
+- `~/.claude/settings.json` dosyasına status line'ı ekler; limitler buradan okunur. Başka bir status line varsa dokunmaz.
+- Aynı dosyaya, bir tur bittiğinde çalışan iki kanca ekler; açık oturumun başka hesaba geçmesi bunlarla olur. Var olan kancalarınıza dokunmaz.
+- `~/.zshrc` dosyasına `alias claude='cas run --'` ekler. Yeni terminalde `claude` yazmak yeterlidir.
+
+Menü çubuğu uygulamasını başlatmak ve her oturum açılışında açılmasını sağlamak için:
+
+```bash
+cas menubar on
+```
+
+## Hesap eklemek
+
+```bash
+cas add
+```
+
+Hesaba `account2`, `account3` gibi bir ad verilir (kendi adınızı da yazabilirsiniz: `cas add is`), tarayıcıda giriş sayfası açılır. Menü çubuğundaki **Add account…** aynı şeyi yapar.
+
+Tarayıcı, claude.ai'de o an açık olan hesapla giriş yapar. Yeni hesap var olan bir hesapla aynı kullanıcıya bağlanırsa `cas` bunu söyler; tarayıcıda claude.ai'den çıkıp Enter'a basmanız yeterlidir, giriş yeniden başlar. E-postayı önceden doldurmak için: `cas add --email kisi@ornek.com`.
+
+## Günlük kullanım
+
+Normalde tek yapacağınız `claude` yazmaktır.
+
+- **Yeni oturum:** Tercih edilen hesapta yer varsa orada açılır. Hesap %90'a ulaştıysa sıradaki yeri olan hesapta açılır.
+- **Sormasını isterseniz:** `cas ask on` ile `claude` her açılışta hesapları doluluklarıyla listeler ve hangisiyle açılacağını sorar. Enter önerilen hesabı alır; numara ya da hesap adı yazarak başkasını seçersiniz. Tek hesap varken, `--account` verildiğinde ve `claude -p` çalıştırmalarında sormaz.
+- **Oturum açıkken hesap dolarsa:** Claude yanıtını bitirdiğinde `cas` oturumu kapatır ve aynı konuşmayı sıradaki yeri olan hesapta yeniden açar. Sizin bir şey yazmanız gerekmez; ekran bir an yenilenir. Status line geçişten önce `near limit: continues on account2 after this turn` yazar.
+- **Limit hatasıyla biten tur:** Aynı geçiş yapılır ve yarım kalan iş için Claude'a kendiliğinden "Continue from where you left off." gönderilir.
+- **İstediğiniz an elle geçiş:** Oturumu kapatmadan, Claude'un mesaj kutusuna `!cas next` yazın; konuşma sıradaki hesapta sürer. Belirli bir hesap için `!cas next --to account3`. Baştaki `!` komutu Claude'a mesaj olarak göndermez, doğrudan çalıştırır.
+- **Oturum kapalıyken:** Terminalde `cas next` son konuşmayı sıradaki hesapta açar.
+
+Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
+
+- Yalnız tur bittiğinde olur; Claude çalışırken ya da arka planda bir işi sürerken oturumu kesmez.
+- O an yazmakta olduğunuz, henüz göndermediğiniz mesaj kaybolur.
+- Yeni hesap konuşmayı baştan okur; uzun konuşmalarda geçişten sonraki ilk mesaj normalden fazla limit harcar.
+- Yalnız `claude` (yani `cas run`) ile açılan oturumlarda çalışır. `--account` ile açılan oturum kendiliğinden geçmez, ama `!cas next` ile taşınabilir.
+- `cas auto off` hem başlangıçtaki seçimi hem açık oturumdaki kendiliğinden geçişi kapatır; `!cas next` yine çalışır.
+
+| Komut | İş |
+|---|---|
+| `cas` | Hesaplar, limit yüzdeleri, sıfırlanma saatleri |
+| `cas add [ad]` | Hesap ekler ve girişi başlatır |
+| `cas login <ad>` | Var olan hesapta yeniden giriş |
+| `cas next [--to ad]` | Sıradaki (ya da adı verilen) hesaba geçer, konuşmayı sürdürür. Oturum içinde `!cas next` olarak yazılır |
+| `cas use <ad>` | Tercih edilen hesabı seçer |
+| `cas auto on\|off` | Otomatik geçişi açar ya da kapatır |
+| `cas ask on\|off` | Açılışta hangi hesabın kullanılacağını sorar ya da sormaz |
+| `cas poll on\|off` | Kullanılmayan hesapların limitini Anthropic'e sorar ya da sormaz |
+| `cas run --account <ad> -- …` | Bir kereliğine belirli hesapla başlatır |
+| `cas list --check` | Her girişin geçerliliğini Claude Code'a sorar |
+| `cas menubar on\|off` | Menü çubuğu uygulamasını başlatır ya da durdurur |
+| `cas remove <ad>` | Hesabı listeden çıkarır; klasör ve giriş yerinde kalır |
+
+`default` hesabı, `~/.claude` içindeki mevcut girişinizdir.
+
+### Menü çubuğu
+
+Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`account2 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Menüde her hesabın limiti görünür; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır.
+
+## Limitleri güncel tutmak (`cas poll on`)
+
+Status line yalnız o an oturum açık olan hesabı bildirir. Aynı hesabı başka biri kendi makinesinde kullanıyorsa buradaki rakam eskir ve `cas` dolu bir hesabı boş sanabilir. `cas poll on` bunu kapatır:
+
+- **Ne yapar:** Kaydı eskimiş hesaplar için Anthropic'in kullanım uç noktasına (`api.anthropic.com/api/oauth/usage`) sorar ve gelen yüzdeleri kaydeder.
+- **Ne zaman:** Menü çubuğu uygulaması 5 dakikada bir; ayrıca `cas` listesi açılırken, `claude` başlarken ve açık oturum başka hesaba geçmeden hemen önce. Başlangıçta en çok 3 saniye bekler, yanıt gelmezse eldeki rakamla devam eder.
+- **Token:** Claude Code'un Keychain'e yazdığı erişim token'ını okur ve yalnız `api.anthropic.com` adresine gönderir. Diske yazmaz, günlüğe yazmaz, yenilemez.
+- **Sınırı:** Token'ın süresi dolmuşsa (bir hesap bu makinede yaklaşık 8 saat hiç kullanılmadıysa) o hesap sorulamaz; `cas` listesi bunu söyler. O hesapla bir oturum açıldığında Claude Code token'ı kendisi yeniler.
+- **Belgesiz uç nokta:** Claude Code'un kendi kullanım ekranı da burayı okuyor, ama Anthropic bunu belgelemiyor; biçimi değişirse yoklama sessizce durur ve `cas` yine status line verisiyle çalışır.
+
+Varsayılan olarak kapalıdır.
+
+## Claude masaüstü uygulaması
+
+Masaüstü uygulaması kendi girişini kullanır ve hesap değiştirmenin tek yolu uygulamadan çıkış yapıp yeniden girmektir; `cas` bunu yönetemez. Araç, terminaldeki Claude Code içindir. Terminalde açılan bir oturum `/desktop` komutuyla masaüstü uygulamasına taşınabilir, ama orada uygulamanın hesabıyla sürer.
+
+## Nasıl çalışır
+
+```
+~/.claude/                    default hesap; ortak verinin kaynağı
+~/.claude-accounts/<ad>/      diğer hesaplar (CLAUDE_CONFIG_DIR)
+~/.config/cas/profiles.toml   hesap listesi, tercih edilen hesap, ayarlar
+~/.config/cas/state/<ad>.json hesabın son bildirdiği limit
+```
+
+- **Ortak olanlar:** Her hesap klasöründe `projects`, `file-history`, `todos`, `plans`, `skills`, `agents`, `commands`, `plugins`, `settings.json`, `CLAUDE.md`, `keybindings.json` ve `history.jsonl`, `~/.claude` içindekilere sembolik bağdır. Ayarlar tek yerde durur ve konuşma geçmişi hesaplar arasında ortaktır.
+- **Ortak olmayanlar:** Giriş bilgisi. Claude Code her klasör için ayrı bir Keychain kaydı ve ayrı bir `.claude.json` tutar.
+- **Limit verisi:** Claude Code, status line komutuna `rate_limits` alanını gönderir. `cas statusline` bunu oturumun hesabına kaydeder. Sıfırlanma saati geçmiş pencere %0 sayılır.
+- **Açık oturumda geçiş:** `cas run`, Claude'u alt süreç olarak başlatıp bekler. Tur sonunda çalışan kanca (`cas hook`), oturumun hesabı eşiği geçtiyse ya da tur limit hatasıyla bittiyse bir istek bırakır; `cas run` Claude'u kapatır ve `claude --resume <oturum>` ile sıradaki hesapta açar. Limit hatası veren hesaba bir saat boyunca geri dönülmez.
+- **Klasör güveni:** Bir klasöre bir hesap altında "güveniyorum" dediyseniz, `cas` bu yanıtı diğer hesabın `.claude.json` dosyasına da yazar; geçişte aynı soru yeniden sorulmaz.
+- **Hesap seçimi:** Önce tercih edilen hesap; iki pencereden biri eşiği geçtiyse listede ondan sonra gelen ilk yeri olan hesap. Hiçbirinde yer yoksa tercih edilen hesap.
+
+Eşiği değiştirmek için `~/.config/cas/profiles.toml` dosyasının başına `threshold = 80` yazın.
+
+## Bilinen sınırlar
+
+- **`cas poll on` kapalıyken limit verisi yalnız kullanılan hesap için güncellenir.** Aynı hesap başka bir makinede de kullanılıyorsa buradaki değer eskir; `SEEN` sütunu verinin yaşını gösterir. Değer eskiyse otomatik seçim dolu bir hesabı seçebilir; o durumda `cas next` kullanın.
+- **Status line'daki `rate_limits` yalnız Pro, Max ve Ultra aboneliklerinde** ve oturumun ilk yanıtından sonra gelir.
+- **Limit hatasındaki geçiş gerçek bir limitle sınanmadı.** Eşikteki geçiş gerçek iki hesapla denendi; limit hatası yolu yalnız sahte bir Claude ile denendi, çünkü gerçek hatayı üretmek bir hesabı doldurmayı gerektirir.
+- **Menü çubuğu bildirimleri "Script Editor" adıyla gelir;** uygulama henüz imzalı bir `.app` paketi değil.
+
+## Kullanım koşulları
+
+Anthropic'in tüketici koşulları hesap giriş bilgisinin başkasıyla paylaşılmasını ve hesabın başkasına kullandırılmasını yasaklıyor; abonelik limitleri de bireysel kullanım varsayımıyla tanımlı. Bu araç bir kişinin kendi hesapları arasında geçmesi için uygundur. Aynı hesaplara birden çok kişinin giriş yapması hesap kapatma riski taşır; ekip kullanımı için Team ya da Enterprise planı bu riski taşımaz.
+
+## Geliştirme
+
+```bash
+cargo test
+```
+
+`crates/core` hesap, bağ, durum ve seçim mantığını; `crates/cli` komut satırını; `crates/menubar` menü çubuğu uygulamasını içerir.

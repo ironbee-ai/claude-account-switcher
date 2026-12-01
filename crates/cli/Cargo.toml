@@ -1,0 +1,22 @@
+[package]
+name = "cas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Run Claude Code with several accounts and switch between them"
+readme = "../../README.md"
+
+[[bin]]
+name = "cas"
+path = "src/main.rs"
+
+[dependencies]
+cas-core = { path = "../core" }
+anyhow.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"

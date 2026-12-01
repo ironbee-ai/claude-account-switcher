@@ -1,0 +1,17 @@
+[package]
+name = "cas-menubar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Menu bar app showing Claude account limits"
+readme = "../../README.md"
+
+[dependencies]
+cas-core = { path = "../core" }
+anyhow.workspace = true
+tray-icon = "0.27.0"
+tao = "0.38.0"
