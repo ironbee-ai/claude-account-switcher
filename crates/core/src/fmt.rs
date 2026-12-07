@@ -23,6 +23,16 @@ pub fn window_label(label: &str, window: Window) -> String {
     }
 }
 
+/// How an account is named where the user has to tell accounts apart:
+/// `'work' (you@example.com)`, or just `'work'` when nobody is signed in.
+/// Names like `account2` say nothing about whose account it is.
+pub fn who(name: &str, email: Option<&str>) -> String {
+    match email {
+        Some(email) => format!("'{name}' ({email})"),
+        None => format!("'{name}'"),
+    }
+}
+
 /// Both windows, in the order Claude Code reports them.
 pub fn usage_labels(usage: &Usage) -> Vec<String> {
     let five = usage.five_hour.map(|w| window_label("5h", w));

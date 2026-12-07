@@ -31,7 +31,7 @@ A Claude Code session lives on one account. When that account reaches its 5-hour
 ## Features
 
 - **Accounts side by side.** Each account signs in once, through Claude Code's own login. Settings, skills and conversation history are shared between them.
-- **Limits at a glance.** 5-hour and 7-day usage for every account, in the status line, in `cas`, and in the menu bar.
+- **Limits at a glance.** 5-hour and 7-day usage for every account, with the address each one is signed in as, in the status line, in `cas`, and in a menu bar panel.
 - **Starts where there is room.** `claude` opens on your preferred account, or on the next one once that reaches 90%.
 - **Moves open conversations.** When an account fills up mid-session, the same conversation continues on the next account at the end of the turn. Nothing to type.
 - **Move on demand.** `!cas next` inside a session takes the conversation to another account without closing it.
@@ -129,16 +129,28 @@ To change the 90% threshold, put `threshold = 80` at the top of `~/.config/cas/p
 ## Menu bar
 
 <p align="center">
+  <img src="docs/panel.png" width="760" alt="The panel that opens from the menu bar icon, in light and dark: a menu listing each account with the address it is signed in as and two glasses showing its 5-hour and 7-day usage">
+</p>
+
+Click the icon to open the panel. It is a menu: one row per account, with the address it is signed in as and a glass for each limit, filled to how much is used, next to the time it empties again.
+
+- **Check mark:** where `claude` would start right now. Click another account to make it the preferred one.
+- **Red glass:** that limit is over the threshold.
+- **Sign In…:** starts the sign-in for an account that has none.
+- **The cross on a row:** removes that account from `cas`, after asking. Its sign-in stays on the Mac, as with `cas remove`.
+- **Below the accounts:** automatic switching, asking at start, and keeping limits current, each on or off.
+
+The panel follows the system's light or dark appearance and accent colour, and closes when you click elsewhere. You get a notification when an account crosses the threshold.
+
+<p align="center">
   <img src="docs/icon-states.svg" width="760" alt="The menu bar icon in each state, on a light and a dark menu bar">
 </p>
 
-The icon is a glass that fills as the limit is used. The title next to it names the account a new session would start on and how full it is, for example `account2 12%`.
+The icon itself is a glass that fills as the limit is used. The title next to it names the account a new session would start on and how full it is, for example `account2 12%`.
 
 - **Closed rim:** automatic switching is on.
 - **Rim open at the top:** automatic switching is off.
 - **Exclamation mark:** no account has room.
-
-The menu lists every account with its limits. Clicking an account makes it the preferred one; clicking one that is not signed in starts the sign-in. You get a notification when an account crosses the threshold.
 
 ## Keeping limits current
 

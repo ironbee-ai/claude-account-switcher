@@ -1,19 +1,24 @@
 //! What the menu bar shows, worked out from the accounts. Kept free of any
-//! UI types so it can be tested and compared between refreshes.
+//! UI types so it can be tested and compared between refreshes. The panel
+//! receives it as JSON.
 
 use cas_core::fmt;
 use cas_core::select::{self, Candidate, Reason};
+use cas_core::state::Window;
+use serde::Serialize;
 
 use crate::icon::{Glyph, State};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Model {
     /// Text in the menu bar itself: where a new session starts and how full it is.
+    #[serde(skip)]
     pub title: String,
-    /// The usage ring next to the title, for the same account.
+    /// The glass next to the title, for the same account.
+    #[serde(skip)]
     pub icon: Glyph,
     pub accounts: Vec<Row>,
-    /// Line under the accounts when new sessions are not starting on the preferred one.
+    /// Shown under the accounts when new sessions are not starting on the preferred one.
     pub note: Option<String>,
     pub auto: bool,
     /// Whether `cas run` asks which account to use.
@@ -35,12 +40,36 @@ impl Model {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
     pub name: String,
-    pub label: String,
-    pub preferred: bool,
+    /// The address the account is signed in as. With names like `account2`
+    /// it is the only thing that says whose account a row is.
+    pub email: Option<String>,
     pub signed_in: bool,
+    pub preferred: bool,
+    /// A new session would start on this account.
+    pub active: bool,
+    /// cas can stop managing it. The account in `~/.claude` always stays.
+    pub removable: bool,
+    /// The fuller of the two windows, 0–100. `None` until usage is reported.
+    pub used: Option<f64>,
+    pub five: Option<Meter>,
+    pub seven: Option<Meter>,
+}
+
+/// One rate-limit window as the panel draws it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Meter {
+    pub pct: f64,
+    /// Local time of the reset, already worded.
+    pub resets: Option<String>,
+}
+
+impl Meter {
+    fn of(window: Window) -> Self {
+        Self { pct: window.used_percentage, resets: window.resets_at.and_then(fmt::clock) }
+    }
 }
 
 pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) -> Model {
@@ -52,27 +81,41 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
         .enumerate()
         .map(|(index, candidate)| Row {
             name: candidate.name.clone(),
-            label: row_label(candidate),
-            preferred: index == preferred,
+            email: candidate.email.clone(),
             signed_in: candidate.signed_in,
+            preferred: index == preferred,
+            active: index == active && candidate.signed_in,
+            removable: candidate.name != cas_core::DEFAULT,
+            used: candidate.usage.as_ref().map(|_| candidate.used()),
+            five: candidate.usage.as_ref().and_then(|u| u.five_hour).map(Meter::of),
+            seven: candidate.usage.as_ref().and_then(|u| u.seven_day).map(Meter::of),
         })
         .collect();
 
     let wanted = &all[preferred];
     let note = match (auto, choice.reason) {
         (true, Reason::SpilledOver) => Some(format!(
-            "New sessions start on {} ({} is {})",
-            all[active].name,
+            "{} is {}, so new sessions start on {}.",
             wanted.name,
             if wanted.signed_in { format!("at {:.0}%", wanted.used()) } else { "signed out".into() },
+            all[active].name,
         )),
         (_, Reason::NothingFree) if wanted.signed_in && all.len() > 1 => {
-            Some("No account has room right now".to_owned())
+            Some("No account has room right now.".to_owned())
         }
         _ => None,
     };
 
-    Model { title: title(&all[active]), icon: glyph(&all[active], auto, threshold), accounts, note, auto, ask: false, poll: false, threshold }
+    Model {
+        title: title(&all[active]),
+        icon: glyph(&all[active], auto, threshold),
+        accounts,
+        note,
+        auto,
+        ask: false,
+        poll: false,
+        threshold,
+    }
 }
 
 fn glyph(active: &Candidate, auto: bool, threshold: f64) -> Glyph {
@@ -93,27 +136,16 @@ fn title(active: &Candidate) -> String {
     }
 }
 
-fn row_label(candidate: &Candidate) -> String {
-    let detail = if !candidate.signed_in {
-        "sign in…".to_owned()
-    } else {
-        match candidate.usage.as_ref().map(fmt::usage_labels) {
-            Some(labels) if !labels.is_empty() => labels.join(" · "),
-            _ => "no usage reported yet".to_owned(),
-        }
-    };
-    format!("{}  —  {detail}", candidate.name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cas_core::state::{Usage, Window};
+    use cas_core::state::Usage;
 
     fn account(name: &str, five_hour: Option<f64>) -> Candidate {
         Candidate {
             name: name.into(),
             signed_in: true,
+            email: None,
             usage: five_hour.map(|used_percentage| Usage {
                 five_hour: Some(Window { used_percentage, resets_at: None }),
                 seven_day: None,
@@ -128,8 +160,10 @@ mod tests {
         let model = build(&all, 0, true, 90.0);
         assert_eq!(model.title, "work 12%");
         assert_eq!(model.icon, Glyph { used: Some(0.12), state: State::Auto });
-        assert_eq!(model.note.as_deref(), Some("New sessions start on work (default is at 93%)"));
+        assert_eq!(model.note.as_deref(), Some("default is at 93%, so new sessions start on work."));
         assert!(model.accounts[0].preferred && !model.accounts[1].preferred);
+        assert!(!model.accounts[0].removable && model.accounts[1].removable, "only added accounts can be removed");
+        assert!(model.accounts[1].active && !model.accounts[0].active);
     }
 
     #[test]
@@ -139,6 +173,7 @@ mod tests {
         assert_eq!(model.title, "default 93%");
         assert_eq!(model.icon.state, State::Alert, "the account in use has no room");
         assert_eq!(model.note, None);
+        assert!(model.accounts[0].active);
 
         let roomy = [account("default", Some(30.0)), account("work", None)];
         assert_eq!(build(&roomy, 0, false, 90.0).icon, Glyph { used: Some(0.3), state: State::Manual });
@@ -146,17 +181,21 @@ mod tests {
     }
 
     #[test]
-    fn rows_say_what_is_known() {
+    fn rows_carry_what_is_known_about_each_account() {
         let signed_out = Candidate { signed_in: false, ..account("later", None) };
-        let all = [account("default", Some(40.0)), account("fresh", None), signed_out];
-        let model = build(&all, 0, true, 90.0);
-        let labels: Vec<_> = model.accounts.iter().map(|r| r.label.as_str()).collect();
-        assert_eq!(labels, [
-            "default  —  5h 40%",
-            "fresh  —  no usage reported yet",
-            "later  —  sign in…",
-        ]);
-        assert_eq!(model.title, "default 40%");
+        let work = Candidate { email: Some("you@work.example".into()), ..account("account2", Some(40.0)) };
+        let model = build(&[work, account("fresh", None), signed_out], 0, true, 90.0);
+
+        let first = &model.accounts[0];
+        assert_eq!(first.email.as_deref(), Some("you@work.example"));
+        assert_eq!(first.used, Some(40.0));
+        assert_eq!(first.five, Some(Meter { pct: 40.0, resets: None }));
+        assert_eq!(first.seven, None);
+
+        let fresh = &model.accounts[1];
+        assert_eq!((fresh.used, &fresh.five, fresh.signed_in), (None, &None, true));
+        assert!(!model.accounts[2].signed_in && !model.accounts[2].active);
+        assert_eq!(model.title, "account2 40%", "the menu bar title itself stays short");
     }
 
     #[test]
@@ -165,6 +204,17 @@ mod tests {
         let model = build(&all, 0, true, 90.0);
         assert_eq!(model.title, "default 95%");
         assert_eq!(model.icon, Glyph { used: Some(0.95), state: State::Alert });
-        assert_eq!(model.note.as_deref(), Some("No account has room right now"));
+        assert_eq!(model.note.as_deref(), Some("No account has room right now."));
+    }
+
+    #[test]
+    fn panel_receives_the_fields_it_draws_and_nothing_else() {
+        let work = Candidate { email: Some("you@work.example".into()), ..account("work", Some(12.0)) };
+        let json = serde_json::to_value(build(&[work], 0, true, 90.0).polling(true)).unwrap();
+        assert_eq!(json["poll"], true);
+        assert_eq!(json["accounts"][0]["email"], "you@work.example");
+        assert_eq!(json["accounts"][0]["five"]["pct"], 12.0);
+        assert_eq!(json["accounts"][0]["active"], true);
+        assert!(json.get("title").is_none() && json.get("icon").is_none());
     }
 }

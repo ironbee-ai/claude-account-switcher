@@ -78,7 +78,7 @@ Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
 
 ### Menü çubuğu
 
-Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`account2 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Menüde her hesabın limiti görünür; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır.
+Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`account2 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Simgeye tıklayınca bir panel açılır ([görsel](docs/panel.png)): her hesabın hangi e-postayla giriş yaptığı ve 5 saatlik ile 7 günlük limiti için kullanım kadar dolmuş birer bardak, yanında sıfırlanma saatiyle görünür. Onay işareti `claude`'un şu an açılacağı hesabı gösterir; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır. Satırın sağındaki çarpı, onay sorduktan sonra hesabı `cas`'tan çıkarır; girişi Mac'te kalır. Ayarlar hesapların altındaki satırlardadır. Panel başka bir yere tıklayınca kapanır.
 
 ## Limitleri güncel tutmak (`cas poll on`)
 

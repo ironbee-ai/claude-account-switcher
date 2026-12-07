@@ -1,0 +1,261 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+  /* A macOS menu with one drawing of its own: the glass from the menu bar
+     icon, one per limit. Everything else follows the system. */
+  :root {
+    --surface: #f4f4f5; --edge: rgba(0, 0, 0, .14);
+    --text: rgba(0, 0, 0, .88); --quiet: rgba(0, 0, 0, .5); --rule: rgba(0, 0, 0, .1);
+    --honey: #e39a0b; --over: #e0352b; --select: #0a6cff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #29292b; --edge: rgba(255, 255, 255, .16);
+      --text: rgba(255, 255, 255, .9); --quiet: rgba(255, 255, 255, .5); --rule: rgba(255, 255, 255, .11);
+      --honey: #f6b02c; --over: #ff5a4f; --select: #0a84ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; background: transparent; color: var(--text); cursor: default;
+    font: 13px/16px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-font-smoothing: antialiased;
+  }
+  /* Scrolls inside the window if there are more accounts than fit on screen. */
+  #panel { background: var(--surface); border: .5px solid var(--edge); border-radius: 11px; padding: 5px; max-height: 100vh; overflow: hidden auto; }
+  #panel::-webkit-scrollbar { display: none; }
+
+  .row {
+    display: grid; grid-template-columns: 14px 1fr; column-gap: 7px; align-items: center;
+    width: 100%; min-height: 24px; padding: 4px 9px; border: 0; border-radius: 6px;
+    background: none; color: inherit; font: inherit; text-align: left; cursor: default;
+  }
+  /* Pointing at a row selects it the way a menu does: the system accent
+     colour behind, everything on it in white. */
+  .row[data-act]:is(:hover, :focus-visible) { background: var(--select); background: AccentColor; color: #fff; outline: 0; }
+  .row[data-act]:is(:hover, :focus-visible) :is(.mail, .when, .aside) { color: rgba(255, 255, 255, .78); }
+  .tick { width: 11px; height: 11px; }
+  .tick path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  hr { border: 0; border-top: .5px solid var(--rule); margin: 5px 9px; }
+
+  /* The account table: who, then one glass per limit. */
+  .account, .head { grid-template-columns: 14px 1fr 84px 102px 16px; }
+  .head { min-height: 20px; padding-bottom: 1px; font-size: 11px; line-height: 14px; color: var(--quiet); }
+  .head span:first-child { grid-column: 2; }
+  .account { padding-top: 7px; padding-bottom: 7px; }
+  .who { min-width: 0; }
+  .name, .mail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { font-weight: 500; }
+  .aside { font-weight: 400; color: var(--quiet); }
+  .name .aside { font-size: 11px; }
+  .mail, .when { font-size: 11px; line-height: 14px; color: var(--quiet); }
+  /* A glass with its reading beside it: how full, and when it empties. */
+  .limit { display: grid; grid-template-columns: 30px 1fr; column-gap: 7px; align-items: center; font-variant-numeric: tabular-nums; }
+  .limit .glass { grid-row: 1 / span 2; }
+  .limit b { font-weight: 500; align-self: end; }
+  .limit .when { align-self: start; white-space: nowrap; }
+  .limit:not(:has(.when)) b { grid-row: 1 / span 2; align-self: center; }
+  .limit.over b { color: var(--over); }
+  .row[data-act]:is(:hover, :focus-visible) .limit.over b { color: inherit; }
+
+  .glass { display: block; width: 30px; height: 30px; }
+  .glass .rim { fill: none; stroke: currentColor; stroke-width: 1.05; opacity: .5; }
+  .glass .well { fill: currentColor; opacity: .07; }
+  .glass .liquid { fill: var(--honey); }
+  .over .glass .liquid { fill: var(--over); }
+  .row[data-act]:is(:hover, :focus-visible) .glass .liquid { fill: currentColor; }
+  .row[data-act]:is(:hover, :focus-visible) .glass .rim { opacity: .8; }
+  .row[data-act]:is(:hover, :focus-visible) .glass .well { opacity: .16; }
+  /* The level sits at --y; the wave drifts sideways by exactly one wavelength. */
+  .glass .level { transform: translateY(var(--y)); }
+  .glass .liquid { animation: drift 5s linear infinite; }
+  .opening .glass .level { animation: fill .7s cubic-bezier(.2, .9, .25, 1) backwards; }
+  @keyframes drift { to { transform: translateX(-7px); } }
+  @keyframes fill { from { transform: translateY(6.2px); } }
+  @media (prefers-reduced-motion: reduce) { .glass .liquid, .opening .glass .level { animation: none; } }
+
+  /* Removing an account: a small cross that shows while the row is pointed
+     at, then the row asks before anything happens. */
+  .remove { grid-column: 5; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: 0; cursor: default; }
+  .remove svg { display: block; width: 16px; height: 16px; }
+  .remove path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+  .row:is(:hover, :focus-within) .remove { opacity: .7; }
+  .remove:is(:hover, :focus-visible) { opacity: 1 !important; background: rgba(255, 255, 255, .24); outline: 0; }
+  .confirm { grid-template-columns: 14px 1fr auto auto; min-height: 44px; }
+  .confirm button { font: inherit; padding: 3px 10px; border: 0; border-radius: 6px; background: var(--rule); color: inherit; cursor: default; }
+  .confirm button:is(:hover, :focus-visible) { background: var(--edge); outline: 0; }
+  .confirm .danger { color: var(--over); font-weight: 500; }
+
+  .note { padding: 3px 9px 5px 30px; font-size: 11px; line-height: 14px; color: var(--quiet); }
+</style>
+</head>
+<body>
+<div id="panel"></div>
+<script>
+  // Everything shown comes from Rust through render(); clicks go back as
+  // short messages. Text is always set as text, never as markup.
+  const post = message => window.ipc && window.ipc.postMessage(message);
+  const SVG = "http://www.w3.org/2000/svg";
+
+  function el(tag, attrs, ...children) {
+    const node = tag === "svg" || attrs?.svg ? document.createElementNS(SVG, tag) : document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (key === "svg" || value === false || value == null) continue;
+      if (key === "act") node.dataset.act = value;
+      else node.setAttribute(key, value);
+    }
+    for (const child of children.flat()) {
+      if (child == null || child === false) continue;
+      node.append(child.nodeType ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+  const shape = (tag, attrs, ...children) => el(tag, { svg: true, ...attrs }, ...children);
+
+  function tick(on) {
+    return on
+      ? el("svg", { class: "tick", viewBox: "0 0 11 11" }, shape("path", { d: "M1.6 5.9 4.3 8.6 9.6 2.4" }))
+      : el("span", {});
+  }
+
+  // The glass from the menu bar icon, with the same proportions: a rim, a
+  // well, and liquid whose surface is a sine wave. The wave is drawn one
+  // wavelength wider than the glass so it can drift without a seam, and is
+  // tallest at half full, flat when empty or full.
+  const WELL = 5.75, WAVELENGTH = 7;
+  let glasses = 0;
+  function glass(share) {
+    const id = "well" + glasses++;
+    const svg = el("svg", { class: "glass", viewBox: "-9 -9 18 18", "aria-hidden": "true" },
+      shape("clipPath", { id }, shape("circle", { r: WELL })),
+      shape("circle", { class: "rim", r: 7.45 }),
+      shape("circle", { class: "well", r: WELL }));
+    if (share > 0) {
+      // A few percent would be a line too thin to see: draw at least a sip.
+      const used = Math.min(1, Math.max(0.09, share));
+      const swell = 0.75 * Math.sqrt(4 * used * (1 - used));
+      let d = "";
+      for (let x = -WELL; x <= WELL + WAVELENGTH + 0.01; x += 0.5) {
+        d += (d ? "L" : "M") + x.toFixed(2) + " " + (swell * Math.sin(x * 2 * Math.PI / WAVELENGTH)).toFixed(3);
+      }
+      d += `V${2 * WELL + 1}H${-WELL}Z`;
+      const surface = WELL - used * 2 * WELL;
+      svg.append(shape("g", { "clip-path": `url(#${id})` },
+        shape("g", { class: "level", style: `--y:${surface.toFixed(2)}px` },
+          shape("path", { class: "liquid", d }))));
+    }
+    return svg;
+  }
+
+  function limit(window, threshold) {
+    if (!window) return el("span", { class: "limit" }, glass(0), el("b", { class: "aside" }, "–"));
+    return el("span", { class: "limit" + (window.pct >= threshold ? " over" : "") },
+      glass(window.pct / 100), el("b", {}, Math.round(window.pct) + "%"),
+      el("span", { class: "when" }, window.resets || "\u00a0"));
+  }
+
+  // The account whose row is asking "Remove?" instead of showing its limits.
+  let confirming = null;
+
+  function remover(a) {
+    // The account in ~/.claude is the one cas cannot stop managing.
+    if (!a.removable) return null;
+    return el("button", { class: "remove", act: "ask-remove:" + a.name, title: "Remove this account from cas", "aria-label": "Remove " + a.name },
+      el("svg", { viewBox: "0 0 16 16" }, shape("path", { d: "M5.2 5.2 10.8 10.8M10.8 5.2 5.2 10.8" })));
+  }
+
+  function account(a, threshold) {
+    if (confirming === a.name) {
+      return el("div", { class: "row confirm" }, tick(false),
+        el("span", { class: "who" }, el("span", { class: "name" }, `Remove ${a.name}?`),
+          el("span", { class: "mail" }, "Its sign-in stays on this Mac.")),
+        el("button", { act: "cancel-remove" }, "Cancel"),
+        el("button", { class: "danger", act: "remove:" + a.name }, "Remove"));
+    }
+    const name = el("span", { class: "name" }, a.name,
+      a.preferred && !a.active && el("span", { class: "aside" }, "  preferred"));
+    // A div, not a button: the row holds a button of its own.
+    const row = (act, title, ...cells) =>
+      el("div", { class: "row account", act, title, role: "button", tabindex: "0" }, ...cells, remover(a));
+    if (!a.signed_in) {
+      return row("login:" + a.name, "Sign in to this account",
+        tick(false), el("span", { class: "who" }, name, el("span", { class: "mail" }, "Not signed in")),
+        el("span", { class: "aside", style: "grid-column: 3 / span 2" }, "Sign In…"));
+    }
+    return row("use:" + a.name, a.active ? "New sessions start here" : "Start new sessions here",
+      tick(a.active), el("span", { class: "who" }, name, el("span", { class: "mail" }, a.email || "\u00a0")),
+      limit(a.five, threshold), limit(a.seven, threshold));
+  }
+
+  const option = (act, on, label) => el("button", { class: "row", act, role: "menuitemcheckbox", "aria-checked": String(on) }, tick(on), label);
+
+  let last = null;
+  window.render = data => {
+    last = data;
+    glasses = 0;
+    if (!data.accounts.some(a => a.name === confirming)) confirming = null;
+    const parts = [
+      el("div", { class: "row head" }, el("span", {}, "Account"), el("span", {}, "5 hours"), el("span", {}, "7 days")),
+      ...data.accounts.map(a => account(a, data.threshold)),
+      data.note && el("div", { class: "note" }, data.note),
+      el("hr"),
+      option("auto", data.auto, `Switch Accounts Automatically at ${Math.round(data.threshold)}%`),
+      option("ask", data.ask, "Ask Which Account at Start"),
+      option("poll", data.poll, "Keep Limits Current"),
+      el("hr"),
+      el("button", { class: "row", act: "add" }, tick(false), "Add Account…"),
+      el("button", { class: "row", act: "quit" }, tick(false), "Quit"),
+    ];
+    // replaceChildren would print a missing part as the text "false".
+    const panel = document.getElementById("panel");
+    panel.replaceChildren(...parts.filter(Boolean));
+    reportHeight();
+  };
+
+  // Called by the window each time it opens: the glasses fill from empty.
+  window.opened = () => {
+    const panel = document.getElementById("panel");
+    confirming = null;
+    if (last) window.render(last);
+    panel.classList.add("opening");
+    setTimeout(() => panel.classList.remove("opening"), 800);
+  };
+
+  // Tell the window how tall the content is, so it fits without scrolling.
+  // scrollHeight is the full content even while the window is too short;
+  // +1 for the border. Not left to requestAnimationFrame: that does not run
+  // while the panel is closed, which is when most updates arrive.
+  function reportHeight() {
+    const panel = document.getElementById("panel");
+    if (panel.firstChild) post("height:" + (panel.scrollHeight + 1));
+  }
+
+  function act(target) {
+    const action = target.dataset.act;
+    // Asking and cancelling stay on the page; only the answer goes to Rust.
+    if (action.startsWith("ask-remove:")) confirming = action.slice("ask-remove:".length);
+    else if (action === "cancel-remove") confirming = null;
+    else return post(action);
+    window.render(last);
+  }
+  document.addEventListener("click", event => {
+    const target = event.target.closest("[data-act]");
+    if (target) act(target);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      if (confirming) { confirming = null; window.render(last); } else post("close");
+    } else if ((event.key === "Enter" || event.key === " ") && event.target.matches("div[data-act]")) {
+      event.preventDefault();
+      act(event.target);
+    }
+  });
+  document.addEventListener("contextmenu", event => event.preventDefault());
+  post("ready");
+</script>
+</body>
+</html>

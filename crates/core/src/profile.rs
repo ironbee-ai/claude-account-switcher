@@ -178,6 +178,12 @@ impl Profile {
         }
     }
 
+    /// The account's name with the address it is signed in as.
+    pub fn who(&self, paths: &Paths) -> String {
+        let account = self.account(paths);
+        crate::fmt::who(&self.name, account.as_ref().map(|a| a.email.as_str()))
+    }
+
     /// Who is signed in, or `None` when nobody has logged in to this account yet.
     pub fn account(&self, paths: &Paths) -> Option<Account> {
         let text = fs::read_to_string(self.claude_json(paths)).ok()?;

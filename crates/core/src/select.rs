@@ -15,6 +15,8 @@ pub const DEFAULT_THRESHOLD: f64 = 90.0;
 pub struct Candidate {
     pub name: String,
     pub signed_in: bool,
+    /// The address the account is signed in as, when it is signed in.
+    pub email: Option<String>,
     /// Usage as it stands now (expired windows already emptied), if any was reported.
     pub usage: Option<Usage>,
 }
@@ -36,6 +38,11 @@ pub struct Choice {
 }
 
 impl Candidate {
+    /// The account's name with the address it is signed in as.
+    pub fn who(&self) -> String {
+        crate::fmt::who(&self.name, self.email.as_deref())
+    }
+
     /// The fuller of the two windows. An account that never reported is
     /// treated as empty: trying it is the only way to find out.
     pub fn used(&self) -> f64 {
@@ -72,10 +79,14 @@ pub fn candidates(paths: &Paths, config: &Config, now: i64) -> (Vec<Candidate>, 
     let index = profiles.iter().position(|p| *p == preferred).unwrap_or(0);
     let all = profiles
         .iter()
-        .map(|profile| Candidate {
-            name: profile.name.clone(),
-            signed_in: profile.account(paths).is_some(),
-            usage: state::load(paths, &profile.name).map(|u| u.at(now)),
+        .map(|profile| {
+            let email = profile.account(paths).map(|account| account.email);
+            Candidate {
+                name: profile.name.clone(),
+                signed_in: email.is_some(),
+                email,
+                usage: state::load(paths, &profile.name).map(|u| u.at(now)),
+            }
         })
         .collect();
     (all, index)
@@ -129,6 +140,7 @@ mod tests {
         Candidate {
             name: name.into(),
             signed_in: true,
+            email: None,
             usage: (five.is_some() || seven.is_some()).then(|| Usage {
                 five_hour: five.map(window),
                 seven_day: seven.map(window),
@@ -139,6 +151,13 @@ mod tests {
 
     fn signed_out(name: &str) -> Candidate {
         Candidate { signed_in: false, ..candidate(name, None, None) }
+    }
+
+    #[test]
+    fn who_names_the_account_with_its_address() {
+        let known = Candidate { email: Some("you@example.com".into()), ..candidate("account2", None, None) };
+        assert_eq!(known.who(), "'account2' (you@example.com)");
+        assert_eq!(signed_out("account3").who(), "'account3'");
     }
 
     #[test]

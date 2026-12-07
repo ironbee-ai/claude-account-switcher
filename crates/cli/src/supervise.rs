@@ -69,7 +69,7 @@ pub fn run(paths: &Paths, first: Profile, original_args: &[String], automatic: b
                     }
                     Reason::Manual => "left at your request",
                 };
-                eprintln!("cas: '{}' {why}; continuing this conversation on '{}'", profile.name, to.name);
+                eprintln!("cas: '{}' {why}; continuing this conversation on {}", profile.name, to.who(paths));
                 args = switch::resume_args(original_args, &request.session_id, request.reason);
                 profile = to;
             }

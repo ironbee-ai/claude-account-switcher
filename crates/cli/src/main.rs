@@ -307,10 +307,10 @@ fn auto_pick(paths: &Paths, config: &Config, announce: bool) -> Profile {
     let notice = match choice.reason {
         Reason::Preferred => None,
         Reason::SpilledOver => Some(format!(
-            "'{}' is {}; using '{}'",
+            "'{}' is {}; using {}",
             wanted.name,
             shortfall(wanted),
-            all[choice.index].name
+            all[choice.index].who()
         )),
         Reason::NothingFree if wanted.signed_in => {
             let frees = wanted.frees_at(threshold).map(|t| format!(" (frees up {})", clock(t)));
@@ -389,7 +389,7 @@ fn next(paths: &Paths, to: Option<&str>, args: Vec<String>) -> Result<()> {
             to: Some(profile.name.clone()),
         };
         switch::leave(paths, &run_id, &request)?;
-        println!("Moving this conversation from '{}' to '{}'…", all[from].name, profile.name);
+        println!("Moving this conversation from '{}' to {}…", all[from].name, all[target].who());
         return Ok(());
     }
     if std::env::var_os("CLAUDECODE").is_some() {
@@ -400,7 +400,7 @@ fn next(paths: &Paths, to: Option<&str>, args: Vec<String>) -> Result<()> {
         );
     }
 
-    eprintln!("cas: moving from '{}' to '{}'", all[from].name, profile.name);
+    eprintln!("cas: moving from '{}' to {}", all[from].name, all[target].who());
     let args = if args.is_empty() { vec!["--continue".to_owned()] } else { args };
     if supervised(&config, &args) {
         supervise::run(paths, profile, &args, true)
@@ -474,6 +474,8 @@ fn ask_which(paths: &Paths, config: &Config, suggested: &Profile) -> Result<Prof
 /// suggested one is marked.
 fn picker_lines(all: &[Candidate], suggested: usize) -> Vec<String> {
     let width = all.iter().map(|c| c.name.chars().count()).max().unwrap_or(0);
+    let email = |c: &Candidate| c.email.clone().unwrap_or_default();
+    let email_width = all.iter().map(|c| email(c).chars().count()).max().unwrap_or(0);
     all.iter()
         .enumerate()
         .map(|(index, account)| {
@@ -486,7 +488,10 @@ fn picker_lines(all: &[Candidate], suggested: usize) -> Vec<String> {
                 }
             };
             let mark = if index == suggested { '>' } else { ' ' };
-            format!("{mark} {}  {:<width$}  {detail}", index + 1, account.name)
+            // Name, then who it is signed in as, then how full it is.
+            let line = format!("{mark} {}  {:<width$}  {:<email_width$}  {detail}", index + 1, account.name, email(account));
+            // With no address anywhere the column is empty: close the gap it leaves.
+            if email_width == 0 { line.replacen("    ", "  ", 1) } else { line }
         })
         .collect()
 }
@@ -693,6 +698,7 @@ fn hook(paths: &Paths) -> Result<()> {
     let own = Candidate {
         name: profile.name.clone(),
         signed_in: true,
+        email: None,
         usage: state::load(paths, &profile.name).map(|u| u.at(now())),
     };
     if let Some(request) = switch::request(&event, &profile.name, own.used(), config.threshold()) {
@@ -708,6 +714,7 @@ fn near_limit_hint(paths: &Paths, config: &Config, profile: &Profile, now: i64) 
     let own = Candidate {
         name: profile.name.clone(),
         signed_in: true,
+        email: None,
         usage: state::load(paths, &profile.name).map(|u| u.at(now)),
     };
     if own.used() < threshold {
@@ -901,6 +908,7 @@ mod tests {
         Candidate {
             name: name.into(),
             signed_in,
+            email: None,
             usage: five_hour.map(|used_percentage| Usage {
                 five_hour: Some(Window { used_percentage, resets_at: None }),
                 seven_day: None,
@@ -916,6 +924,17 @@ mod tests {
             "  1  default  5h 93%",
             "> 2  work     no usage reported yet",
             "  3  x        not signed in",
+        ]);
+    }
+
+    #[test]
+    fn picker_shows_who_each_account_is_signed_in_as() {
+        let with = |name: &str, email: &str| Candidate { email: Some(email.into()), ..account(name, Some(5.0), true) };
+        let all = [with("default", "you@example.com"), with("account2", "a@b.co"), account("account3", None, false)];
+        assert_eq!(picker_lines(&all, 0), [
+            "> 1  default   you@example.com  5h 5%",
+            "  2  account2  a@b.co           5h 5%",
+            "  3  account3                   not signed in",
         ]);
     }
 

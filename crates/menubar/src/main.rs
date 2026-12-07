@@ -6,6 +6,7 @@
 
 mod icon;
 mod model;
+mod panel;
 
 use std::collections::HashSet;
 use std::fs;
@@ -18,60 +19,132 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result};
 use cas_core::select::{self, Candidate};
 use cas_core::{Config, Paths};
-use tao::event::{Event, StartCause};
+use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use model::Model;
+use panel::Panel;
 
 /// How often the recorded usage is re-read. The status line writes it while
 /// a session is active, so this is how stale the menu bar can be.
 const REFRESH: Duration = Duration::from_secs(5);
 
+/// Everything that wakes the event loop from outside it.
+pub enum UserEvent {
+    /// A click on the menu bar icon.
+    Tray(TrayIconEvent),
+    /// A choice in the icon's right-click menu.
+    Menu(MenuEvent),
+    /// A message from the panel's page: what was clicked, or its height.
+    Page(String),
+}
+
 fn main() -> Result<()> {
     let paths = Paths::from_env()?;
-    let mut event_loop = EventLoopBuilder::<MenuEvent>::with_user_event().build();
+    // `--show` opens the panel at launch, to check it without clicking.
+    let show_at_launch = std::env::args().any(|arg| arg == "--show");
+
+    let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     // A menu bar item only: no Dock icon, no app menu.
     event_loop.set_activation_policy(ActivationPolicy::Accessory);
 
-    // Menu clicks arrive on a channel of their own; forwarding them wakes the loop.
+    // Tray and menu clicks arrive on channels of their own; forwarding them wakes the loop.
+    let proxy = event_loop.create_proxy();
+    TrayIconEvent::set_event_handler(Some(move |event| {
+        let _ = proxy.send_event(UserEvent::Tray(event));
+    }));
     let proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |event| {
-        let _ = proxy.send_event(event);
+        let _ = proxy.send_event(UserEvent::Menu(event));
     })));
+    let page_proxy = event_loop.create_proxy();
 
     keep_accounts_current(paths.clone());
-    let mut app = App { paths, tray: None, shown: None, full: None };
-    event_loop.run(move |event, _, control_flow| {
+    let mut app = App { paths, tray: None, panel: None, shown: None, full: None };
+    let mut open_soon = show_at_launch;
+    // When the recorded usage is read next. Kept apart from the events
+    // below, which would otherwise push it back every time one arrives.
+    let mut next_tick = Instant::now() + REFRESH;
+    event_loop.run(move |event, target, control_flow| {
         match event {
-            // The tray item must be created once the loop is running.
+            // The tray item and the panel must be created once the loop is running.
             Event::NewEvents(StartCause::Init) => {
-                match TrayIconBuilder::new().build() {
+                match tray() {
                     Ok(tray) => app.tray = Some(tray),
                     Err(error) => {
                         eprintln!("cas-menubar: cannot create the menu bar item: {error}");
                         std::process::exit(1);
                     }
                 }
+                match Panel::new(target, page_proxy.clone()) {
+                    Ok(panel) => app.panel = Some(panel),
+                    // The icon and title still work without it.
+                    Err(error) => eprintln!("cas-menubar: cannot create the panel: {error:#}"),
+                }
                 app.refresh();
+                if open_soon {
+                    // Give the page a moment to load first.
+                    next_tick = Instant::now() + Duration::from_millis(800);
+                }
             }
-            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => app.refresh(),
-            Event::UserEvent(click) => {
-                if click.id.0 == "quit" {
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
+                if std::mem::take(&mut open_soon) {
+                    if let Some(panel) = &mut app.panel {
+                        panel.open();
+                    }
+                }
+                app.refresh();
+                next_tick = Instant::now() + REFRESH;
+            }
+            Event::UserEvent(UserEvent::Tray(TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            })) => {
+                if let Some(panel) = &mut app.panel {
+                    panel.toggle();
+                }
+                return;
+            }
+            Event::UserEvent(UserEvent::Menu(choice)) if choice.id.0 == "quit" => {
+                *control_flow = ControlFlow::Exit;
+                return;
+            }
+            Event::UserEvent(UserEvent::Page(message)) => {
+                if message == "quit" {
                     *control_flow = ControlFlow::Exit;
                     return;
                 }
-                if let Err(error) = app.handle(&click.id.0) {
+                if let Err(error) = app.page(&message) {
                     notify(&format!("cas: {error:#}"));
                 }
                 app.refresh();
             }
+            // A click anywhere else closes the panel, as with any menu.
+            Event::WindowEvent { window_id, event: WindowEvent::Focused(false), .. } => {
+                if let Some(panel) = app.panel.as_mut().filter(|panel| panel.id() == window_id) {
+                    panel.close();
+                }
+                return;
+            }
             _ => return,
         }
-        *control_flow = ControlFlow::WaitUntil(Instant::now() + REFRESH);
+        *control_flow = ControlFlow::WaitUntil(next_tick);
     })
+}
+
+/// The menu bar item. A left click opens the panel; the right-click menu is
+/// a way out that does not depend on the panel working.
+fn tray() -> Result<TrayIcon> {
+    let menu = Menu::new();
+    menu.append(&MenuItem::with_id("quit", "Quit", true, None))?;
+    Ok(TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_menu_on_left_click(false)
+        .build()?)
 }
 
 /// How often idle accounts are asked about, and how often the setting is
@@ -81,7 +154,7 @@ const POLL_CHECK: Duration = Duration::from_secs(15);
 
 /// In the background, ask Anthropic for the usage of accounts whose recorded
 /// numbers have gone stale, while the user has that turned on. The results
-/// land in the same files the status line writes, and the menu picks them up
+/// land in the same files the status line writes, and the panel picks them up
 /// on its next refresh.
 fn keep_accounts_current(paths: Paths) {
     std::thread::spawn(move || {
@@ -104,8 +177,9 @@ fn keep_accounts_current(paths: Paths) {
 struct App {
     paths: Paths,
     tray: Option<TrayIcon>,
-    /// What the menu currently shows; it is rebuilt only when this changes,
-    /// so an open menu is not replaced under the cursor every few seconds.
+    panel: Option<Panel>,
+    /// What is currently shown; the icon and the panel are redrawn only when
+    /// this changes, so an open panel does not flicker every few seconds.
     shown: Option<Model>,
     /// Accounts that were over the threshold at the last refresh. `None`
     /// until the first refresh, so starting the app does not notify.
@@ -117,7 +191,8 @@ impl App {
         let config = Config::load(&self.paths).unwrap_or_default();
         let threshold = config.threshold();
         let (all, preferred) = select::candidates(&self.paths, &config, now());
-        let model = model::build(&all, preferred, config.auto_switch(), threshold).asking(config.ask_at_start())
+        let model = model::build(&all, preferred, config.auto_switch(), threshold)
+            .asking(config.ask_at_start())
             .polling(config.polls_accounts());
 
         self.notify_newly_full(&all, threshold);
@@ -131,9 +206,9 @@ impl App {
             if let Ok(icon) = Icon::from_rgba_with_scale(pixels, icon::PIXELS, icon::PIXELS, icon::SCALE) {
                 let _ = tray.set_icon_templated(Some(icon));
             }
-            if let Ok(menu) = menu(&model) {
-                tray.set_menu(Some(Box::new(menu)));
-            }
+        }
+        if let (Some(panel), Ok(json)) = (&mut self.panel, serde_json::to_string(&model)) {
+            panel.show(json);
         }
         self.shown = Some(model);
     }
@@ -162,14 +237,47 @@ impl App {
         self.full = Some(full);
     }
 
-    fn handle(&mut self, id: &str) -> Result<()> {
+    /// Act on a message from the panel's page.
+    fn page(&mut self, message: &str) -> Result<()> {
+        let Some(panel) = &mut self.panel else {
+            return Ok(());
+        };
+        match message {
+            "ready" => panel.page_ready(),
+            "close" => panel.close(),
+            _ => {
+                if let Some(height) = message.strip_prefix("height:") {
+                    panel.fit(height.parse().unwrap_or(0.0));
+                    return Ok(());
+                }
+                if message == "add" || message.starts_with("login:") {
+                    // Signing in continues in Terminal and the browser.
+                    panel.close();
+                }
+                return self.act(message);
+            }
+        }
+        Ok(())
+    }
+
+    /// Carry out a click: change a setting, or start a sign-in.
+    fn act(&mut self, id: &str) -> Result<()> {
         let mut config = Config::load(&self.paths)?;
         if let Some(name) = id.strip_prefix("use:") {
             let profile = config.find(name)?;
             config.current = (!profile.is_default()).then(|| name.to_owned());
             config.save(&self.paths)
         } else if let Some(name) = id.strip_prefix("login:") {
-            self.in_terminal(&["login", name])
+            // The name comes from the page; make sure it is one of ours.
+            let profile = config.find(name)?;
+            self.in_terminal(&["login", &profile.name])
+        } else if let Some(name) = id.strip_prefix("remove:") {
+            // The same as `cas remove`: the account leaves the list, its
+            // folder and sign-in stay where they are.
+            config.remove(name)?;
+            config.save(&self.paths)?;
+            cas_core::state::forget(&self.paths, name);
+            Ok(())
         } else if id == "add" {
             self.in_terminal(&["add"])
         } else if id == "auto" {
@@ -207,33 +315,6 @@ impl App {
             .context("could not open Terminal")?;
         Ok(())
     }
-}
-
-fn menu(model: &Model) -> Result<Menu> {
-    let menu = Menu::new();
-    for row in &model.accounts {
-        if row.signed_in {
-            let id = format!("use:{}", row.name);
-            menu.append(&CheckMenuItem::with_id(id, &row.label, true, row.preferred, None))?;
-        } else {
-            menu.append(&MenuItem::with_id(format!("login:{}", row.name), &row.label, true, None))?;
-        }
-    }
-    if let Some(note) = &model.note {
-        menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&MenuItem::with_id("note", note, false, None))?;
-    }
-    menu.append(&PredefinedMenuItem::separator())?;
-    let auto = format!("Leave an account at {:.0}% automatically", model.threshold);
-    menu.append(&CheckMenuItem::with_id("auto", auto, true, model.auto, None))?;
-    let ask = "Ask which account when Claude starts";
-    menu.append(&CheckMenuItem::with_id("ask", ask, true, model.ask, None))?;
-    let poll = "Keep limits current when accounts are used elsewhere";
-    menu.append(&CheckMenuItem::with_id("poll", poll, true, model.poll, None))?;
-    menu.append(&MenuItem::with_id("add", "Add account…", true, None))?;
-    menu.append(&PredefinedMenuItem::separator())?;
-    menu.append(&MenuItem::with_id("quit", "Quit", true, None))?;
-    Ok(menu)
 }
 
 /// `cas` installed next to this binary, else whatever PATH finds.

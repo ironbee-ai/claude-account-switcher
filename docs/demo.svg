@@ -12,10 +12,10 @@
 <text x="26" y="142" xml:space="preserve"><tspan fill="#e6edf3">   account3  third@example.com   Pro   0%   -       4%   Mon 12:00  2m ago</tspan></text>
 <text x="26" y="184" xml:space="preserve"><tspan fill="#8b949e">* preferred. A new session moves to the next account once one reaches 90%.</tspan></text>
 <text x="26" y="226" xml:space="preserve"><tspan fill="#56d364">$ </tspan><tspan fill="#e6edf3">claude</tspan></text>
-<text x="26" y="247" xml:space="preserve"><tspan fill="#79c0ff">cas: &#x27;default&#x27; is at 93%; using &#x27;work&#x27;</tspan></text>
+<text x="26" y="247" xml:space="preserve"><tspan fill="#79c0ff">cas: &#x27;default&#x27; is at 93%; using &#x27;work&#x27; (you@work.example)</tspan></text>
 <text x="26" y="289" xml:space="preserve"><tspan fill="#8b949e">  … later, in the same session, &#x27;work&#x27; fills up too …</tspan></text>
-<text x="26" y="331" xml:space="preserve"><tspan fill="#79c0ff">cas: &#x27;work&#x27; is nearly full; continuing this conversation on &#x27;account3&#x27;</tspan></text>
+<text x="26" y="331" xml:space="preserve"><tspan fill="#79c0ff">cas: &#x27;work&#x27; is nearly full; continuing this conversation on &#x27;account3&#x27; (third@example.com)</tspan></text>
 <text x="26" y="373" xml:space="preserve"><tspan fill="#8b949e">  … or move whenever you like, from Claude&#x27;s own prompt …</tspan></text>
 <text x="26" y="415" xml:space="preserve"><tspan fill="#56d364">&gt; </tspan><tspan fill="#e6edf3">!cas next --to default</tspan></text>
-<text x="26" y="436" xml:space="preserve"><tspan fill="#e6edf3">Moving this conversation from &#x27;account3&#x27; to &#x27;default&#x27;…</tspan></text>
+<text x="26" y="436" xml:space="preserve"><tspan fill="#e6edf3">Moving this conversation from &#x27;account3&#x27; to &#x27;default&#x27; (you@example.com)…</tspan></text>
 </svg>

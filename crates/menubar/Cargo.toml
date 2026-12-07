@@ -11,7 +11,14 @@ description = "Menu bar app showing Claude account limits"
 readme = "../../README.md"
 
 [dependencies]
+# Placing the panel under the menu bar needs AppKit's own view of the screens.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSEvent", "NSResponder", "NSScreen", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "NSArray", "NSEnumerator", "NSGeometry"] }
 cas-core = { path = "../core" }
 anyhow.workspace = true
 tray-icon = "0.27.0"
 tao = "0.38.0"
+wry = "0.58.2"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
