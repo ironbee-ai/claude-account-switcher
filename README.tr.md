@@ -8,10 +8,10 @@ Girişleri `cas` yönetmez: her hesap, Claude Code'un kendi `claude auth login` 
 
 ## Kurulum
 
-Gereken: macOS, Rust araç zinciri (1.92 ya da yenisi), Claude Code (`claude` PATH'te).
+Gereken: macOS, [Homebrew](https://brew.sh), Claude Code (`claude` PATH'te).
 
 ```bash
-cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar
+brew install ironbee-ai/tap/cas
 ```
 
 ```bash
@@ -28,6 +28,14 @@ Menü çubuğu uygulamasını başlatmak ve her oturum açılışında açılmas
 
 ```bash
 cas menubar on
+```
+
+Güncellemek için `brew upgrade cas`, ardından menü çubuğu uygulaması yeni sürümle açılsın diye yeniden `cas menubar on`.
+
+Homebrew kullanmıyorsanız Rust araç zinciriyle (1.92 ya da yenisi) kaynaktan derleyebilirsiniz; sonrasında yine `cas setup` ve `cas menubar on` çalıştırılır:
+
+```bash
+cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar
 ```
 
 ## Hesap eklemek
@@ -78,7 +86,7 @@ Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
 
 ### Menü çubuğu
 
-Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`account2 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Simgeye tıklayınca bir panel açılır ([görsel](docs/panel.png)): her hesabın hangi e-postayla giriş yaptığı ve 5 saatlik ile 7 günlük limiti için kullanım kadar dolmuş birer bardak, yanında sıfırlanma saatiyle görünür. Onay işareti `claude`'un şu an açılacağı hesabı gösterir; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır. Satırın sağındaki çarpı, onay sorduktan sonra hesabı `cas`'tan çıkarır; girişi Mac'te kalır. Ayarlar hesapların altındaki satırlardadır. Panel başka bir yere tıklayınca kapanır.
+Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`account2 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Simgeye tıklayınca bir panel açılır ([görsel](docs/panel.png)): her hesabın hangi e-postayla giriş yaptığı ve 5 saatlik ile 7 günlük limiti için kullanım kadar dolmuş birer bardak, yanında sıfırlanma saatiyle görünür. Onay işareti `claude`'un şu an açılacağı hesabı gösterir; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır. Satırın sağındaki çarpı, onay sorduktan sonra hesabı `cas`'tan çıkarır; girişi Mac'te kalır. Ayarlar hesapların altındaki satırlardadır. **Commands** satırı terminalde ya da Claude'un içinde yazılacak komutların kısa listesini açar; birine tıklamak onu panoya kopyalar. Panel başka bir yere tıklayınca kapanır.
 
 ## Limitleri güncel tutmak (`cas poll on`)
 

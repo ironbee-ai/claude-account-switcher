@@ -1,0 +1,37 @@
+name: Release
+
+# Pushing a tag like v0.2.0 builds both programs for Apple silicon and Intel
+# and publishes them as one archive on the tag's release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the tag against Cargo.toml
+        run: |
+          version="$(cargo pkgid -p cas | sed 's/.*[#@]//')"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME but Cargo.toml says $version." >&2
+            exit 1
+          fi
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Build and package
+        run: scripts/package.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.sha256 --title "$GITHUB_REF_NAME" --generate-notes

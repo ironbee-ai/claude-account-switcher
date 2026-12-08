@@ -12,7 +12,7 @@ starts `claude` on one that has room, and carries your conversation to the next 
 [![CI](https://github.com/ironbee-ai/claude-account-switcher/actions/workflows/ci.yml/badge.svg)](https://github.com/ironbee-ai/claude-account-switcher/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-![Rust 1.92+](https://img.shields.io/badge/rust-1.92%2B-orange.svg)
+[![Release](https://img.shields.io/github/v/release/ironbee-ai/claude-account-switcher?color=orange)](https://github.com/ironbee-ai/claude-account-switcher/releases/latest)
 
 [Install](#install) · [Usage](#usage) · [Menu bar](#menu-bar) · [How it works](#how-it-works) · [FAQ](#faq) · [Türkçe](README.tr.md)
 
@@ -40,10 +40,10 @@ A Claude Code session lives on one account. When that account reaches its 5-hour
 
 ## Install
 
-Requires macOS, [Claude Code](https://code.claude.com) on your `PATH`, and a Rust toolchain (1.92 or newer).
+Requires macOS, [Homebrew](https://brew.sh), and [Claude Code](https://code.claude.com) on your `PATH`.
 
 ```bash
-cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar
+brew install ironbee-ai/tap/cas
 ```
 
 ```bash
@@ -74,6 +74,29 @@ Open a new terminal and type `claude` as you always do.
 - Adds `alias claude='cas run --'` to `~/.zshrc`, so a plain `claude` goes through `cas`.
 
 `cas menubar on` starts the menu bar app and registers it to start at login. `cas menubar off` undoes both.
+
+</details>
+
+<details>
+<summary><strong>Updating, and building from source</strong></summary>
+
+<br>
+
+To update, upgrade the package and start the menu bar app again so it runs the new version:
+
+```bash
+brew upgrade cas
+```
+
+```bash
+cas menubar on
+```
+
+Without Homebrew, a Rust toolchain (1.92 or newer) builds both programs from source. Run `cas setup` and `cas menubar on` afterwards, as above.
+
+```bash
+cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar
+```
 
 </details>
 
@@ -139,6 +162,7 @@ Click the icon to open the panel. It is a menu: one row per account, with the ad
 - **Sign In…:** starts the sign-in for an account that has none.
 - **The cross on a row:** removes that account from `cas`, after asking. Its sign-in stays on the Mac, as with `cas remove`.
 - **Below the accounts:** automatic switching, asking at start, and keeping limits current, each on or off.
+- **Commands:** opens a short list of what to type in the terminal or inside Claude. Click one to copy it.
 
 The panel follows the system's light or dark appearance and accent colour, and closes when you click elsewhere. You get a notification when an account crosses the threshold.
 
