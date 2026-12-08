@@ -22,7 +22,7 @@ pub struct Config {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<bool>,
     /// Ask Anthropic for the usage of accounts no session here is reporting
-    /// on. Reads the stored sign-in, so it is off unless turned on.
+    /// on. Reads the stored sign-in. Missing means on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub poll: Option<bool>,
     /// Percentage at which an account counts as nearly full. Missing means 90.
@@ -50,6 +50,23 @@ pub struct Profile {
 pub struct Account {
     pub email: String,
     pub plan: Option<String>,
+    /// The user, and the organization the sign-in is for. One address can
+    /// hold a personal plan and a seat in an organization, each with a limit
+    /// of its own, so the address alone does not say which account this is.
+    pub user: Option<String>,
+    pub organization: Option<String>,
+    pub organization_name: Option<String>,
+}
+
+impl Account {
+    /// Whether both are the same sign-in, and so share one limit.
+    pub fn same_as(&self, other: &Account) -> bool {
+        match (&self.user, &other.user) {
+            (Some(mine), Some(theirs)) => mine == theirs && self.organization == other.organization,
+            // An older Claude Code recorded no ids: the address is all there is.
+            _ => self.email == other.email,
+        }
+    }
 }
 
 impl Config {
@@ -78,7 +95,7 @@ impl Config {
     }
 
     pub fn polls_accounts(&self) -> bool {
-        self.poll.unwrap_or(false)
+        self.poll.unwrap_or(true)
     }
 
     pub fn threshold(&self) -> f64 {
@@ -215,6 +232,9 @@ impl Profile {
         Some(Account {
             email: field("emailAddress")?,
             plan: field("planDisplayName").or_else(|| field("organizationRateLimitTier")),
+            user: field("accountUuid"),
+            organization: field("organizationUuid"),
+            organization_name: field("organizationName"),
         })
     }
 }
@@ -300,11 +320,29 @@ mod tests {
     }
 
     #[test]
+    fn the_same_sign_in_is_the_same_user_in_the_same_organization() {
+        let sign_in = |email: &str, user: Option<&str>, organization: Option<&str>| Account {
+            email: email.into(),
+            plan: None,
+            user: user.map(str::to_owned),
+            organization: organization.map(str::to_owned),
+            organization_name: None,
+        };
+        let personal = sign_in("me@example.com", Some("u1"), Some("own"));
+        assert!(personal.same_as(&sign_in("me@example.com", Some("u1"), Some("own"))));
+        assert!(!personal.same_as(&sign_in("me@example.com", Some("u1"), Some("team"))), "a seat in an organization");
+        assert!(!personal.same_as(&sign_in("me@example.com", Some("u2"), Some("own"))));
+        // Without ids the address decides.
+        assert!(personal.same_as(&sign_in("me@example.com", None, None)));
+        assert!(!personal.same_as(&sign_in("you@example.com", None, None)));
+    }
+
+    #[test]
     fn auto_and_threshold_defaults() {
         let mut config = Config::default();
         assert!(config.auto_switch());
         assert!(config.ask_at_start());
-        assert!(!config.polls_accounts(), "reading the sign-in is opt-in");
+        assert!(config.polls_accounts());
         assert_eq!(config.threshold(), 90.0);
         config.threshold = Some(250.0);
         assert_eq!(config.threshold(), 90.0, "out-of-range values are ignored");

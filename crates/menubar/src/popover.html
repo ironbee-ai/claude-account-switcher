@@ -211,12 +211,13 @@
     const row = (act, title, ...cells) =>
       el("div", { class: "row account", act, title, role: "button", tabindex: "0" }, ...cells, remover(a));
     if (!a.signed_in) {
-      return row("login:" + a.name, "Sign in to this account",
-        tick(false), el("span", { class: "who" }, name, el("span", { class: "mail" }, "Not signed in")),
-        el("span", { class: "aside", style: "grid-column: 3 / span 2" }, "Sign In…"));
+      // Signed in, but as a sign-in another row already has: one limit, twice.
+      return row("login:" + a.name, a.twin ? "Sign in as another account" : "Sign in to this account",
+        tick(false), el("span", { class: "who" }, name, el("span", { class: "mail" }, a.twin ? "Same as " + a.twin : "Not signed in")),
+        el("span", { class: "aside", style: "grid-column: 3 / span 2" }, a.twin ? "Sign In Again…" : "Sign In…"));
     }
     return row("use:" + a.name, a.active ? "New sessions start here" : "Start new sessions here",
-      tick(a.active), el("span", { class: "who" }, name, el("span", { class: "mail" }, a.email || "\u00a0")),
+      tick(a.active), el("span", { class: "who" }, name, el("span", { class: "mail", title: a.organization && a.email }, a.organization || a.email || "\u00a0")),
       limit(a.five, threshold), limit(a.seven, threshold));
   }
 

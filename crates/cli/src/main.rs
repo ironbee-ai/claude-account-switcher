@@ -15,6 +15,7 @@ use cas_core::state::{self, Usage, Window};
 use cas_core::fmt::{self, percent};
 use cas_core::paths::LAUNCH_AGENT_LABEL;
 use cas_core::poll::{self, Failure};
+use cas_core::profile::Account;
 use cas_core::{links, trust, Config, Paths, Profile};
 use clap::{Parser, Subcommand};
 use serde_json::Value;
@@ -181,9 +182,10 @@ fn add(paths: &Paths, name: Option<String>, no_login: bool, email: Option<&str>)
 }
 
 /// Run Claude Code's own sign-in for the account, and keep at it until the
-/// account ends up on a user no other account already has: the browser
+/// account ends up on a sign-in no other account already has: the browser
 /// silently reuses whoever is logged in to claude.ai, which is the usual way
-/// to end up with two accounts sharing one limit.
+/// to end up with two accounts sharing one limit. The same address in
+/// another organization is a different sign-in with a limit of its own.
 fn login(paths: &Paths, profile: &Profile, email: Option<&str>) -> Result<()> {
     let name = &profile.name;
     loop {
@@ -204,24 +206,38 @@ fn login(paths: &Paths, profile: &Profile, email: Option<&str>) -> Result<()> {
             return Ok(());
         };
         let config = Config::load(paths)?;
-        let twin = config
+        let others: Vec<(Profile, Account)> = config
             .profiles()
             .into_iter()
             .filter(|other| other.name != *name)
-            .find(|other| other.account(paths).is_some_and(|a| a.email == account.email));
-        let Some(twin) = twin else {
-            println!("'{name}' is signed in as {}.", account.email);
+            .filter_map(|other| other.account(paths).map(|account| (other, account)))
+            .collect();
+        let Some((twin, _)) = others.iter().find(|(_, other)| other.same_as(&account)) else {
+            // The same address again, in another organization: say which.
+            let organization = account
+                .organization_name
+                .as_ref()
+                .filter(|_| others.iter().any(|(_, other)| other.email == account.email))
+                .map(|organization| format!(" ({organization})"))
+                .unwrap_or_default();
+            println!("'{name}' is signed in as {}{organization}.", account.email);
+            if config.polls_accounts() {
+                // So that the new account shows its limits straight away.
+                let _ = poll::refresh(paths, profile, now(), LIST_PATIENCE);
+            }
             return Ok(());
         };
 
         println!();
-        println!("'{name}' ended up signed in as {}, the same user as '{}'.", account.email, twin.name);
-        println!("They would share one limit. The browser reused the claude.ai login it already had.");
+        println!("'{name}' ended up signed in as {}, the same account as '{}'.", account.email, twin.name);
+        println!("They would share one limit, so '{name}' is not used until it is signed in as another account.");
+        println!("The browser reused the claude.ai login it already had. For a second organization on the");
+        println!("same address, choose that organization on the sign-in page.");
         if !std::io::stdin().is_terminal() {
             println!("Log out of claude.ai in the browser, then run: cas login {name}");
             return Ok(());
         }
-        println!("Log out of claude.ai in the browser, then press Enter to sign in again (Ctrl-C to keep it).");
+        println!("Log out of claude.ai in the browser, then press Enter to sign in again.");
         let mut line = String::new();
         if std::io::stdin().lock().read_line(&mut line)? == 0 {
             return Ok(());
@@ -255,7 +271,7 @@ fn set_auto(paths: &Paths, on: bool) -> Result<()> {
 
 fn set_poll(paths: &Paths, on: bool) -> Result<()> {
     let mut config = Config::load(paths)?;
-    config.poll = on.then_some(true);
+    config.poll = (!on).then_some(false);
     config.save(paths)?;
     if !on {
         println!("cas no longer asks Anthropic about accounts; limits come from your own sessions only.");
@@ -342,7 +358,7 @@ fn shortfall(candidate: &Candidate) -> String {
     if candidate.signed_in {
         format!("at {:.0}%", candidate.used())
     } else {
-        "not signed in".into()
+        candidate.missing()
     }
 }
 
@@ -371,7 +387,7 @@ fn next(paths: &Paths, to: Option<&str>, args: Vec<String>) -> Result<()> {
         Some(name) => {
             let index = all.iter().position(|c| c.name == name).with_context(|| format!("no account named '{name}' (see `cas list`)"))?;
             if !all[index].signed_in {
-                bail!("'{name}' is not signed in; run `cas login {name}` first");
+                bail!("'{name}' is {}; run `cas login {name}` first", all[index].missing());
             }
             if index == from {
                 bail!("already on '{name}'");
@@ -481,13 +497,13 @@ fn ask_which(paths: &Paths, config: &Config, suggested: &Profile) -> Result<Prof
 /// suggested one is marked.
 fn picker_lines(all: &[Candidate], suggested: usize) -> Vec<String> {
     let width = all.iter().map(|c| c.name.chars().count()).max().unwrap_or(0);
-    let email = |c: &Candidate| c.email.clone().unwrap_or_default();
+    let email = |c: &Candidate| c.signed_in_as().unwrap_or_default();
     let email_width = all.iter().map(|c| email(c).chars().count()).max().unwrap_or(0);
     all.iter()
         .enumerate()
         .map(|(index, account)| {
             let detail = if !account.signed_in {
-                "not signed in".to_owned()
+                account.missing()
             } else {
                 match account.usage.as_ref().map(fmt::usage_labels) {
                     Some(labels) if !labels.is_empty() => labels.join(" · "),
@@ -718,6 +734,8 @@ fn hook(paths: &Paths) -> Result<()> {
         name: profile.name.clone(),
         signed_in: true,
         email: None,
+        organization: None,
+        twin: None,
         usage: state::load(paths, &profile.name).map(|u| u.at(now())),
     };
     if let Some(request) = switch::request(&event, &profile.name, own.used(), config.threshold()) {
@@ -734,6 +752,8 @@ fn near_limit_hint(paths: &Paths, config: &Config, profile: &Profile, now: i64) 
         name: profile.name.clone(),
         signed_in: true,
         email: None,
+        organization: None,
+        twin: None,
         usage: state::load(paths, &profile.name).map(|u| u.at(now)),
     };
     if own.used() < threshold {
@@ -769,7 +789,8 @@ fn list(paths: &Paths, check: bool) -> Result<()> {
     }
     let mut rows = vec![header.iter().map(|s| s.to_string()).collect::<Vec<_>>()];
 
-    for profile in config.profiles() {
+    let (all, _) = select::candidates(paths, &config, now);
+    for (profile, candidate) in config.profiles().into_iter().zip(all) {
         let account = profile.account(paths);
         let stored = state::load(paths, &profile.name);
         let usage = stored.as_ref().map(|u| u.at(now)).unwrap_or_default();
@@ -785,7 +806,11 @@ fn list(paths: &Paths, check: bool) -> Result<()> {
         let mut row = vec![
             if profile == current { "*".to_owned() } else { String::new() },
             profile.name.clone(),
-            account.as_ref().map(|a| a.email.clone()).unwrap_or_else(|| "(not signed in)".into()),
+            match (candidate.signed_in_as(), candidate.twin) {
+                (Some(email), Some(twin)) => format!("{email} (same sign-in as {twin})"),
+                (Some(email), None) => email,
+                (None, _) => "(not signed in)".into(),
+            },
             account.and_then(|a| a.plan).unwrap_or_else(dash),
             five,
             five_reset,
@@ -918,6 +943,8 @@ mod tests {
             name: name.into(),
             signed_in,
             email: None,
+            organization: None,
+            twin: None,
             usage: five_hour.map(|used_percentage| Usage {
                 five_hour: Some(Window { used_percentage, resets_at: None }),
                 seven_day: None,

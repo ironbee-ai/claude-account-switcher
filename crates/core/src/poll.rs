@@ -5,8 +5,8 @@
 //! When an account is also used elsewhere, the last number seen here goes
 //! stale, and a stale number is what sends a new session to a full account.
 //!
-//! This is the one place cas reads a credential. It is off unless the user
-//! turns it on (`cas poll on`). The access token Claude Code stored in the
+//! This is the one place cas reads a credential. It is on unless the user
+//! turns it off (`cas poll off`). The access token Claude Code stored in the
 //! Keychain is read, sent to api.anthropic.com and nowhere else, and never
 //! written, logged or refreshed: refreshing would replace the token under
 //! Claude Code and sign the account out.

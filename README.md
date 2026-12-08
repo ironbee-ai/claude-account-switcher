@@ -35,7 +35,7 @@ A Claude Code session lives on one account. When that account reaches its 5-hour
 - **Starts where there is room.** `claude` opens on your preferred account, or on the next one once that reaches 90%.
 - **Moves open conversations.** When an account fills up mid-session, the same conversation continues on the next account at the end of the turn. Nothing to type.
 - **Move on demand.** `!cas next` inside a session takes the conversation to another account without closing it.
-- **Stays accurate.** Optionally asks Anthropic for each account's usage, so the numbers hold even when an account is also used elsewhere.
+- **Stays accurate.** Asks Anthropic for each account's usage, so a new account shows its limits at once and the numbers hold even when an account is also used elsewhere. `cas poll off` turns that off.
 - **Stays out of your sign-ins.** Logins are created and renewed by Claude Code alone. `cas` only chooses which one to start with.
 
 ## Install
@@ -106,7 +106,9 @@ cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas ca
 
 Your existing login is the `default` account. `cas add` names the new one (`account1`, `account2`, or a name you pass: `cas add work`) and opens the Claude sign-in page.
 
-The browser signs in as whichever account is logged in to claude.ai there. If the new account ends up on the same user as an existing one, `cas` says so: log out of claude.ai in the browser and press Enter to sign in again. `cas add --email you@example.com` fills in the address for you.
+The browser signs in as whichever account is logged in to claude.ai there. If the new account ends up on the same sign-in as an existing one, `cas` says so and does not use it, since the two would share one limit: log out of claude.ai in the browser and press Enter to sign in again. Until then the panel shows it as `Same as Default` instead of signed in. `cas add --email you@example.com` fills in the address for you.
+
+One address can hold two accounts: a personal plan and a seat in an organization. Add each on its own and choose the organization on the sign-in page. `cas` tells them apart by organization and shows its name where the address repeats.
 
 </details>
 
@@ -143,7 +145,7 @@ A move is a restart of Claude on the same conversation, which has a few conseque
 | `cas use <name>` | Choose the preferred account |
 | `cas auto on\|off` | Turn automatic account selection and automatic moves on or off |
 | `cas ask on\|off` | Ask which account to use each time `claude` starts (on by default) |
-| `cas poll on\|off` | Ask Anthropic for the limits of accounts you are not using right now |
+| `cas poll on\|off` | Ask Anthropic for the limits of accounts you are not using right now (on by default) |
 | `cas run --account <name> -- …` | Start on a specific account for one run |
 | `cas list --check` | Also ask Claude Code whether each sign-in is still valid |
 | `cas menubar on\|off` | Start or stop the menu bar app |
@@ -183,7 +185,7 @@ The icon itself is a glass that fills as the limit is used. The title next to it
 
 Claude Code reports limits only for the account a session is running on. If the same account is also used somewhere else, the number recorded here goes stale, and `cas` may send a session to an account that is in fact full.
 
-`cas poll on` fixes that by asking Anthropic directly:
+So `cas` asks Anthropic directly, unless you turn that off with `cas poll off`:
 
 - **When:** every 5 minutes from the menu bar app, and when you run `cas`, start `claude`, or a session is about to move. A launch waits at most 3 seconds for the answer.
 - **How:** it reads the access token Claude Code stored in the macOS Keychain and sends it to `api.anthropic.com/api/oauth/usage`, and nowhere else.
@@ -226,7 +228,7 @@ An account is a Claude Code config folder with its own login:
 | `~/.zshrc` | Adds the `claude` alias (`cas setup`) |
 | `~/Library/LaunchAgents/dev.cas.menubar.plist` | Login item for the menu bar app (`cas setup`, `cas menubar on`) |
 | `<account>/.claude.json` | Sets `hasTrustDialogAccepted` for a folder another account already trusts |
-| macOS Keychain | Read-only, and only with `cas poll on` |
+| macOS Keychain | Read-only; not at all after `cas poll off` |
 
 ## FAQ
 
@@ -237,7 +239,7 @@ No. The desktop app uses its own sign-in, and the only way to change account the
 No. The conversation is the same session, reopened with `claude --resume`. What you lose is the prompt cache: the new account reads the conversation from the start, so the first message after a move costs more than usual.
 
 **Does it store or copy my tokens?**
-No. Claude Code signs each account in and keeps its token in the macOS Keychain. `cas` reads a token only if you turn on `cas poll on`, and then only to ask Anthropic for that account's usage.
+No. Claude Code signs each account in and keeps its token in the macOS Keychain. `cas` reads a token only to ask Anthropic for that account's usage, and sends it nowhere else. `cas poll off` stops even that.
 
 **Will it interrupt Claude in the middle of something?**
 No. Automatic moves happen when a turn has finished and no background task is running. Only `!cas next`, which you type yourself, moves immediately.

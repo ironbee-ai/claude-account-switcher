@@ -5,7 +5,7 @@
 //! instead would send every teammate to the same account at once.
 
 use crate::paths::Paths;
-use crate::profile::Config;
+use crate::profile::{Account, Config};
 use crate::state::{self, Usage};
 
 /// Percentage at which an account counts as full enough to leave.
@@ -14,9 +14,16 @@ pub const DEFAULT_THRESHOLD: f64 = 90.0;
 #[derive(Debug, Clone)]
 pub struct Candidate {
     pub name: String,
+    /// Signed in, and not as a sign-in an earlier account already has.
     pub signed_in: bool,
     /// The address the account is signed in as, when it is signed in.
     pub email: Option<String>,
+    /// The organization the sign-in is for, when another account has the
+    /// same address: it is then what tells the two apart.
+    pub organization: Option<String>,
+    /// The earlier account this one repeats the sign-in of. The two would
+    /// share one limit, so this one is not used until it is signed in again.
+    pub twin: Option<String>,
     /// Usage as it stands now (expired windows already emptied), if any was reported.
     pub usage: Option<Usage>,
 }
@@ -40,7 +47,16 @@ pub struct Choice {
 impl Candidate {
     /// The account's name with the address it is signed in as.
     pub fn who(&self) -> String {
-        crate::fmt::who(&self.name, self.email.as_deref())
+        crate::fmt::who(&self.name, self.signed_in_as().as_deref())
+    }
+
+    /// The address, followed by the organization where that is needed.
+    pub fn signed_in_as(&self) -> Option<String> {
+        let email = self.email.as_ref()?;
+        Some(match &self.organization {
+            Some(organization) => format!("{email} · {organization}"),
+            None => email.clone(),
+        })
     }
 
     /// The fuller of the two windows. An account that never reported is
@@ -52,6 +68,14 @@ impl Candidate {
             .flatten()
             .map(|w| w.used_percentage)
             .fold(0.0, f64::max)
+    }
+
+    /// Why the account cannot be used, for one that is not signed in.
+    pub fn missing(&self) -> String {
+        match &self.twin {
+            Some(twin) => format!("on the same sign-in as {twin}"),
+            None => "not signed in".to_owned(),
+        }
     }
 
     pub fn has_room(&self, threshold: f64) -> bool {
@@ -77,19 +101,39 @@ pub fn candidates(paths: &Paths, config: &Config, now: i64) -> (Vec<Candidate>, 
     let preferred = config.current_profile();
     let profiles = config.profiles();
     let index = profiles.iter().position(|p| *p == preferred).unwrap_or(0);
+    let accounts: Vec<Option<Account>> = profiles.iter().map(|profile| profile.account(paths)).collect();
     let all = profiles
         .iter()
-        .map(|profile| {
-            let email = profile.account(paths).map(|account| account.email);
+        .enumerate()
+        .map(|(at, profile)| {
+            let twin = twin(&accounts, at).map(|earlier| profiles[earlier].name.clone());
             Candidate {
                 name: profile.name.clone(),
-                signed_in: email.is_some(),
-                email,
+                signed_in: accounts[at].is_some() && twin.is_none(),
+                email: accounts[at].as_ref().map(|account| account.email.clone()),
+                organization: organization(&accounts, at),
+                twin,
                 usage: state::load(paths, &profile.name).map(|u| u.at(now)),
             }
         })
         .collect();
     (all, index)
+}
+
+/// The first earlier account with the same sign-in as the one at `at`.
+fn twin(accounts: &[Option<Account>], at: usize) -> Option<usize> {
+    let account = accounts[at].as_ref()?;
+    accounts[..at].iter().position(|earlier| earlier.as_ref().is_some_and(|earlier| earlier.same_as(account)))
+}
+
+/// The organization of the account at `at`, when another account that is
+/// not the same sign-in has its address too.
+fn organization(accounts: &[Option<Account>], at: usize) -> Option<String> {
+    let account = accounts[at].as_ref()?;
+    let shared = accounts.iter().enumerate().any(|(other, earlier)| {
+        other != at && earlier.as_ref().is_some_and(|earlier| earlier.email == account.email && !earlier.same_as(account))
+    });
+    account.organization_name.clone().filter(|_| shared)
 }
 
 /// Indices after `start`, wrapping around, ending just before `start`.
@@ -141,6 +185,8 @@ mod tests {
             name: name.into(),
             signed_in: true,
             email: None,
+            organization: None,
+            twin: None,
             usage: (five.is_some() || seven.is_some()).then(|| Usage {
                 five_hour: five.map(window),
                 seven_day: seven.map(window),
@@ -151,6 +197,56 @@ mod tests {
 
     fn signed_out(name: &str) -> Candidate {
         Candidate { signed_in: false, ..candidate(name, None, None) }
+    }
+
+    /// A home with the default account and two more, each signed in as the
+    /// given (address, user, organization).
+    fn home_with(tag: &str, sign_ins: [(&str, &str, &str); 3]) -> (Paths, Config) {
+        let home = std::env::temp_dir().join(format!("cas-select-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let paths = Paths::with_home(&home);
+        let mut config = Config::default();
+        config.add(&paths, "account1").unwrap();
+        config.add(&paths, "account2").unwrap();
+        for (profile, (email, user, organization)) in config.profiles().iter().zip(sign_ins) {
+            let file = profile.claude_json(&paths);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let oauth = serde_json::json!({
+                "emailAddress": email,
+                "accountUuid": user,
+                "organizationUuid": organization,
+                "organizationName": format!("{organization} Inc"),
+            });
+            std::fs::write(file, serde_json::json!({ "oauthAccount": oauth }).to_string()).unwrap();
+        }
+        (paths, config)
+    }
+
+    #[test]
+    fn a_repeated_sign_in_is_not_an_account_to_use() {
+        let me = ("me@example.com", "user-1", "org-1");
+        let (paths, config) = home_with("twin", [me, ("you@example.com", "user-2", "org-1"), me]);
+        let (all, _) = candidates(&paths, &config, 0);
+
+        assert!(all[0].signed_in && all[1].signed_in, "two users of one organization are two accounts");
+        assert_eq!((all[2].signed_in, all[2].twin.as_deref()), (false, Some("default")));
+        assert_eq!(all[2].missing(), "on the same sign-in as default");
+        assert!(!all[2].has_room(90.0));
+        assert_eq!(all[2].email.as_deref(), Some("me@example.com"));
+    }
+
+    #[test]
+    fn one_address_in_two_organizations_is_two_accounts() {
+        let (paths, config) = home_with(
+            "orgs",
+            [("me@example.com", "user-1", "Own"), ("me@example.com", "user-1", "Team"), ("you@example.com", "user-2", "Team")],
+        );
+        let (all, _) = candidates(&paths, &config, 0);
+
+        assert!(all.iter().all(|account| account.signed_in && account.twin.is_none()));
+        assert_eq!(all[0].signed_in_as().as_deref(), Some("me@example.com · Own Inc"));
+        assert_eq!(all[1].who(), "'account1' (me@example.com · Team Inc)");
+        assert_eq!(all[2].signed_in_as().as_deref(), Some("you@example.com"), "an address of its own needs no organization");
     }
 
     #[test]

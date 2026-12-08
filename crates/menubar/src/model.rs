@@ -56,7 +56,11 @@ pub struct Row {
     /// The address the account is signed in as. With names like `account2`
     /// it is the only thing that says whose account a row is.
     pub email: Option<String>,
+    /// Set when another row has the same address: the row shows this instead.
+    pub organization: Option<String>,
     pub signed_in: bool,
+    /// The account this one repeats the sign-in of, as the panel writes it.
+    pub twin: Option<String>,
     pub preferred: bool,
     /// A new session would start on this account.
     pub active: bool,
@@ -93,7 +97,9 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
             name: candidate.name.clone(),
             label: fmt::label(&candidate.name),
             email: candidate.email.clone(),
+            organization: candidate.organization.clone(),
             signed_in: candidate.signed_in,
+            twin: candidate.twin.as_deref().map(fmt::label),
             preferred: index == preferred,
             active: index == active && candidate.signed_in,
             removable: candidate.name != cas_core::DEFAULT,
@@ -108,7 +114,13 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
         (true, Reason::SpilledOver) => Some(format!(
             "{} is {}, so new sessions start on {}.",
             fmt::label(&wanted.name),
-            if wanted.signed_in { format!("at {:.0}%", wanted.used()) } else { "signed out".into() },
+            if wanted.signed_in {
+                format!("at {:.0}%", wanted.used())
+            } else if wanted.twin.is_some() {
+                "a repeat of another account".into()
+            } else {
+                "signed out".into()
+            },
             fmt::label(&all[active].name),
         )),
         (_, Reason::NothingFree) if wanted.signed_in && all.len() > 1 => {
@@ -158,6 +170,8 @@ mod tests {
             name: name.into(),
             signed_in: true,
             email: None,
+            organization: None,
+            twin: None,
             usage: five_hour.map(|used_percentage| Usage {
                 five_hour: Some(Window { used_percentage, resets_at: None }),
                 seven_day: None,
@@ -196,7 +210,10 @@ mod tests {
     fn rows_carry_what_is_known_about_each_account() {
         let signed_out = Candidate { signed_in: false, ..account("later", None) };
         let work = Candidate { email: Some("you@work.example".into()), ..account("account2", Some(40.0)) };
-        let model = build(&[work, account("fresh", None), signed_out], 0, true, 90.0);
+        let repeat = Candidate { signed_in: false, twin: Some("account2".into()), ..account("again", None) };
+        let model = build(&[work, account("fresh", None), signed_out, repeat], 0, true, 90.0);
+        assert_eq!(model.accounts[3].twin.as_deref(), Some("Account 2"));
+        assert_eq!(model.accounts[2].twin, None);
 
         let first = &model.accounts[0];
         assert_eq!(first.email.as_deref(), Some("you@work.example"));

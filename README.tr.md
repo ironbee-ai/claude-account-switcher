@@ -4,7 +4,7 @@ English: [README.md](README.md). Anthropic ile bağlantılı ya da onun onaylad�
 
 Bir Mac'te birden çok Claude hesabını yan yana tutar, her hesabın 5 saatlik ve 7 günlük limitini izler ve `claude`'u yeri olan hesapla başlatır. Menü çubuğu uygulaması hesapları ve limitleri gösterir.
 
-Girişleri `cas` yönetmez: her hesap, Claude Code'un kendi `claude auth login` akışıyla ayrı bir `CLAUDE_CONFIG_DIR` klasörüne giriş yapar ve `cas` yalnızca hangi klasörle başlatılacağını seçer. Token'ları kopyalamaz, saklamaz, yenilemez. Tek istisna isteğe bağlıdır: `cas poll on` açıksa, hesabın limitini sormak için token'ı okuyup yalnız Anthropic'e gönderir.
+Girişleri `cas` yönetmez: her hesap, Claude Code'un kendi `claude auth login` akışıyla ayrı bir `CLAUDE_CONFIG_DIR` klasörüne giriş yapar ve `cas` yalnızca hangi klasörle başlatılacağını seçer. Token'ları kopyalamaz, saklamaz, yenilemez. Tek istisna: hesabın limitini sormak için token'ı okuyup yalnız Anthropic'e gönderir; `cas poll off` bunu kapatır.
 
 ## Kurulum
 
@@ -41,7 +41,9 @@ cas add
 
 Hesaba `account1`, `account2` gibi bir ad verilir (kendi adınızı da yazabilirsiniz: `cas add is`), tarayıcıda giriş sayfası açılır. Menü çubuğundaki **Add account…** aynı şeyi yapar.
 
-Tarayıcı, claude.ai'de o an açık olan hesapla giriş yapar. Yeni hesap var olan bir hesapla aynı kullanıcıya bağlanırsa `cas` bunu söyler; tarayıcıda claude.ai'den çıkıp Enter'a basmanız yeterlidir, giriş yeniden başlar. E-postayı önceden doldurmak için: `cas add --email kisi@ornek.com`.
+Tarayıcı, claude.ai'de o an açık olan hesapla giriş yapar. Yeni hesap var olan bir hesapla aynı girişe bağlanırsa `cas` bunu söyler ve o hesabı kullanmaz, çünkü ikisi tek limiti paylaşır; tarayıcıda claude.ai'den çıkıp Enter'a basmanız yeterlidir, giriş yeniden başlar. O zamana kadar panel hesabı giriş yapılmış gibi değil, `Same as Default` olarak gösterir. E-postayı önceden doldurmak için: `cas add --email kisi@ornek.com`.
+
+Aynı e-postada iki hesap olabilir: kişisel plan ve bir organizasyondaki koltuk. İkisini ayrı ayrı ekleyin ve giriş sayfasında organizasyonu seçin. `cas` bunları organizasyona göre ayırır ve adresin tekrar ettiği yerde organizasyon adını gösterir.
 
 ## Günlük kullanım
 
@@ -71,7 +73,7 @@ Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
 | `cas use <ad>` | Tercih edilen hesabı seçer |
 | `cas auto on\|off` | Otomatik geçişi açar ya da kapatır |
 | `cas ask on\|off` | Açılışta hangi hesabın kullanılacağını sorar ya da sormaz (varsayılan: sorar) |
-| `cas poll on\|off` | Kullanılmayan hesapların limitini Anthropic'e sorar ya da sormaz |
+| `cas poll on\|off` | Kullanılmayan hesapların limitini Anthropic'e sorar ya da sormaz (varsayılan: sorar) |
 | `cas run --account <ad> -- …` | Bir kereliğine belirli hesapla başlatır |
 | `cas list --check` | Her girişin geçerliliğini Claude Code'a sorar |
 | `cas menubar on\|off` | Menü çubuğu uygulamasını başlatır ya da durdurur |
@@ -84,9 +86,9 @@ Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
 
 Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`Account 1 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Simgeye tıklayınca bir panel açılır ([görsel](docs/panel.png)): her hesabın hangi e-postayla giriş yaptığı ve 5 saatlik ile 7 günlük limiti için kullanım kadar dolmuş birer bardak, yanında sıfırlanma saatiyle görünür. Onay işareti `claude`'un şu an açılacağı hesabı gösterir; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır. Satırın sağındaki çarpı, onay sorduktan sonra hesabı `cas`'tan çıkarır; girişi Mac'te kalır. Ayarlar hesapların altındaki satırlardadır. **Commands** satırı terminalde ya da Claude'un içinde yazılacak komutların kısa listesini açar; birine tıklamak onu panoya kopyalar. Panel başka bir yere tıklayınca kapanır.
 
-## Limitleri güncel tutmak (`cas poll on`)
+## Limitleri güncel tutmak
 
-Status line yalnız o an oturum açık olan hesabı bildirir. Aynı hesabı başka biri kendi makinesinde kullanıyorsa buradaki rakam eskir ve `cas` dolu bir hesabı boş sanabilir. `cas poll on` bunu kapatır:
+Status line yalnız o an oturum açık olan hesabı bildirir. Aynı hesabı başka biri kendi makinesinde kullanıyorsa buradaki rakam eskir ve `cas` dolu bir hesabı boş sanabilir. Bu yüzden `cas` limiti Anthropic'e sorar; `cas poll off` ile kapatılır:
 
 - **Ne yapar:** Kaydı eskimiş hesaplar için Anthropic'in kullanım uç noktasına (`api.anthropic.com/api/oauth/usage`) sorar ve gelen yüzdeleri kaydeder.
 - **Ne zaman:** Menü çubuğu uygulaması 5 dakikada bir; ayrıca `cas` listesi açılırken, `claude` başlarken ve açık oturum başka hesaba geçmeden hemen önce. Başlangıçta en çok 3 saniye bekler, yanıt gelmezse eldeki rakamla devam eder.
@@ -120,7 +122,7 @@ Eşiği değiştirmek için `~/.config/cas/profiles.toml` dosyasının başına 
 
 ## Bilinen sınırlar
 
-- **`cas poll on` kapalıyken limit verisi yalnız kullanılan hesap için güncellenir.** Aynı hesap başka bir makinede de kullanılıyorsa buradaki değer eskir; `SEEN` sütunu verinin yaşını gösterir. Değer eskiyse otomatik seçim dolu bir hesabı seçebilir; o durumda `cas next` kullanın.
+- **`cas poll off` ile kapatıldığında limit verisi yalnız kullanılan hesap için güncellenir.** Aynı hesap başka bir makinede de kullanılıyorsa buradaki değer eskir; `SEEN` sütunu verinin yaşını gösterir. Değer eskiyse otomatik seçim dolu bir hesabı seçebilir; o durumda `cas next` kullanın.
 - **Status line'daki `rate_limits` yalnız Pro, Max ve Ultra aboneliklerinde** ve oturumun ilk yanıtından sonra gelir.
 - **Limit hatasındaki geçiş gerçek bir limitle sınanmadı.** Eşikteki geçiş gerçek iki hesapla denendi; limit hatası yolu yalnız sahte bir Claude ile denendi, çünkü gerçek hatayı üretmek bir hesabı doldurmayı gerektirir.
 - **Menü çubuğu bildirimleri "Script Editor" adıyla gelir;** uygulama henüz imzalı bir `.app` paketi değil.

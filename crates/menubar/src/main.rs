@@ -376,7 +376,7 @@ impl App {
             config.auto = config.auto_switch().then_some(false);
             config.save(&self.paths)
         } else if id == "poll" {
-            config.poll = (!config.polls_accounts()).then_some(true);
+            config.poll = config.polls_accounts().then_some(false);
             config.save(&self.paths)
         } else if id == "ask" {
             config.ask = config.ask_at_start().then_some(false);
