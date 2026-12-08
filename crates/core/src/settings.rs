@@ -148,6 +148,44 @@ pub fn install_alias(shell_file: &Path) -> Result<Alias> {
     Ok(Alias::Installed)
 }
 
+fn read_settings(settings_file: &Path) -> Option<Map<String, Value>> {
+    serde_json::from_str(&fs::read_to_string(settings_file).ok()?).ok()
+}
+
+/// A status line is configured, whether it is cas or one the user chose.
+pub fn has_status_line(settings_file: &Path) -> bool {
+    read_settings(settings_file).is_some_and(|settings| settings.contains_key("statusLine"))
+}
+
+/// A `cas hook` is registered for the end of a turn, wherever cas is installed.
+pub fn has_hooks(settings_file: &Path) -> bool {
+    let Some(settings) = read_settings(settings_file) else { return false };
+    let commands = |event: &str| -> Vec<String> {
+        settings
+            .get("hooks")
+            .and_then(|hooks| hooks.get(event)?.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|group| group.get("hooks")?.as_array())
+            .flatten()
+            .filter_map(|hook| hook.get("command")?.as_str())
+            .map(str::to_owned)
+            .collect()
+    };
+    let is_cas = |command: &String| {
+        let command = command.trim_end();
+        command == "cas hook" || command.ends_with("/cas hook") || command.ends_with("/cas' hook")
+    };
+    commands("Stop").iter().any(is_cas) && commands("StopFailure").iter().any(is_cas)
+}
+
+/// `claude` is defined in the shell file, as the cas alias or as anything else.
+pub fn has_alias(shell_file: &Path) -> bool {
+    fs::read_to_string(shell_file).is_ok_and(|text| {
+        text.lines().map(str::trim).any(|line| line.starts_with("alias claude=") || line.starts_with("claude()"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

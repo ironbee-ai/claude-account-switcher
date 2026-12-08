@@ -47,10 +47,16 @@ brew install ironbee-ai/tap/cas
 ```
 
 ```bash
-cas setup
+cas
 ```
 
-The menu bar icon appears. Then add your other accounts, one at a time:
+The first run opens a window. Click **Set Up**, and the menu bar icon appears.
+
+<p align="center">
+  <img src="docs/welcome.png" width="760" alt="The window a new install opens, before and after clicking Set Up: three changes to Claude Code's settings, each ticked off once it is made">
+</p>
+
+Then add your other accounts, one at a time:
 
 ```bash
 cas add
@@ -59,16 +65,18 @@ cas add
 Open a new terminal and type `claude` as you always do.
 
 <details>
-<summary><strong>What <code>cas setup</code> changes</strong></summary>
+<summary><strong>What Set Up changes</strong></summary>
 
 <br>
 
-`cas setup` makes four changes and leaves anything you already configured alone:
+The button, and `cas setup` in a terminal if you prefer, make four changes and leave anything you already configured alone:
 
 - Adds a status line command to `~/.claude/settings.json`. This is where limits are read from.
 - Adds two hooks (`Stop` and `StopFailure`) to the same file. They are what moves an open session.
 - Adds `alias claude='cas run --'` to `~/.zshrc`, so a plain `claude` goes through `cas`.
 - Starts the menu bar app and registers it to start at login. `cas menubar off` undoes that, `cas menubar on` brings it back.
+
+Choosing **Not Now** changes nothing. The panel then keeps a **Finish Setting Up…** row that opens the window again.
 
 </details>
 
@@ -83,7 +91,7 @@ To update, upgrade the package. The menu bar app notices and restarts itself as 
 brew upgrade cas
 ```
 
-Without Homebrew, a Rust toolchain (1.92 or newer) builds both programs from source. Run `cas setup` afterwards, as above.
+Without Homebrew, a Rust toolchain (1.92 or newer) builds both programs from source. Run `cas` afterwards, as above.
 
 ```bash
 cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar

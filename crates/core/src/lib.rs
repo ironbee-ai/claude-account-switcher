@@ -11,6 +11,7 @@ pub mod poll;
 pub mod profile;
 pub mod select;
 pub mod settings;
+pub mod setup;
 pub mod state;
 pub mod switch;
 pub mod trust;

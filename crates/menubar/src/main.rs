@@ -7,6 +7,7 @@
 mod icon;
 mod model;
 mod panel;
+mod welcome;
 
 use std::collections::HashSet;
 use std::fs;
@@ -20,15 +21,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use cas_core::select::{self, Candidate};
-use cas_core::{fmt, Config, Paths};
+use cas_core::{fmt, setup, Config, Paths};
 use tao::event::{Event, StartCause, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use model::Model;
 use panel::Panel;
+use welcome::Welcome;
 
 /// How often the recorded usage is re-read. The status line writes it while
 /// a session is active, so this is how stale the menu bar can be.
@@ -42,6 +44,8 @@ pub enum UserEvent {
     Menu(MenuEvent),
     /// A message from the panel's page: what was clicked, or its height.
     Page(String),
+    /// A message from the welcome window's page: which button was clicked.
+    Welcome(String),
 }
 
 fn main() -> Result<()> {
@@ -65,7 +69,7 @@ fn main() -> Result<()> {
     let page_proxy = event_loop.create_proxy();
 
     keep_accounts_current(paths.clone());
-    let mut app = App { paths, tray: None, panel: None, shown: None, full: None };
+    let mut app = App { paths, tray: None, panel: None, welcome: None, shown: None, full: None };
     let mut open_soon = show_at_launch;
     // When the recorded usage is read next. Kept apart from the events
     // below, which would otherwise push it back every time one arrives.
@@ -86,6 +90,11 @@ fn main() -> Result<()> {
                     Ok(panel) => app.panel = Some(panel),
                     // The icon and title still work without it.
                     Err(error) => eprintln!("cas-menubar: cannot create the panel: {error:#}"),
+                }
+                // A new install: nothing is wired to Claude Code yet, and the
+                // user has not been asked.
+                if setup::pending(&app.paths) && !setup::welcomed(&app.paths) {
+                    app.open_welcome(target, page_proxy.clone());
                 }
                 app.refresh();
                 if open_soon {
@@ -117,6 +126,25 @@ fn main() -> Result<()> {
             Event::UserEvent(UserEvent::Menu(choice)) if choice.id.0 == "quit" => {
                 *control_flow = ControlFlow::Exit;
                 return;
+            }
+            Event::UserEvent(UserEvent::Page(message)) if message == "welcome" => {
+                if let Some(panel) = &mut app.panel {
+                    panel.close();
+                }
+                app.open_welcome(target, page_proxy.clone());
+            }
+            Event::UserEvent(UserEvent::Welcome(message)) => {
+                if let Err(error) = app.welcome(&message) {
+                    notify(&format!("cas: {error:#}"));
+                }
+                app.refresh();
+            }
+            // Closing the welcome window is an answer too: not now.
+            Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. }
+                if app.welcome.as_ref().is_some_and(|welcome| welcome.id() == window_id) =>
+            {
+                setup::mark_welcomed(&app.paths);
+                app.welcome = None;
             }
             Event::UserEvent(UserEvent::Page(message)) => {
                 if message == "quit" {
@@ -183,6 +211,8 @@ struct App {
     paths: Paths,
     tray: Option<TrayIcon>,
     panel: Option<Panel>,
+    /// Open only while a new install is being set up.
+    welcome: Option<Welcome>,
     /// What is currently shown; the icon and the panel are redrawn only when
     /// this changes, so an open panel does not flicker every few seconds.
     shown: Option<Model>,
@@ -198,7 +228,8 @@ impl App {
         let (all, preferred) = select::candidates(&self.paths, &config, now());
         let model = model::build(&all, preferred, config.auto_switch(), threshold)
             .asking(config.ask_at_start())
-            .polling(config.polls_accounts());
+            .polling(config.polls_accounts())
+            .unfinished(setup::pending(&self.paths));
 
         self.notify_newly_full(&all, threshold);
         if self.shown.as_ref() == Some(&model) {
@@ -240,6 +271,59 @@ impl App {
             }
         }
         self.full = Some(full);
+    }
+
+    /// Open the welcome window, or bring it forward if it is open.
+    fn open_welcome(&mut self, target: &EventLoopWindowTarget<UserEvent>, proxy: EventLoopProxy<UserEvent>) {
+        match &self.welcome {
+            Some(welcome) => welcome.show(),
+            // It shows itself once its page says it has loaded.
+            None => match Welcome::new(target, proxy) {
+                Ok(welcome) => self.welcome = Some(welcome),
+                Err(error) => eprintln!("cas-menubar: cannot create the welcome window: {error:#}"),
+            },
+        }
+    }
+
+    /// Act on a button in the welcome window.
+    fn welcome(&mut self, message: &str) -> Result<()> {
+        let Some(welcome) = &self.welcome else {
+            return Ok(());
+        };
+        match message {
+            "ready" => welcome.show(),
+            "setup" => match self.set_up() {
+                Ok(outcome) => welcome.finished(&outcome),
+                Err(error) => welcome.failed(&format!("{error:#}")),
+            },
+            "later" => {
+                setup::mark_welcomed(&self.paths);
+                self.welcome = None;
+            }
+            "done" => self.welcome = None,
+            "add" => {
+                self.welcome = None;
+                return self.in_terminal(&["add"]);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// What `cas setup` does, from the welcome window's button.
+    fn set_up(&self) -> Result<setup::Outcome> {
+        let cas = cas_binary();
+        if !cas.is_absolute() {
+            anyhow::bail!("cas is not installed next to the menu bar app; install cas again to get both");
+        }
+        let outcome = setup::run(&self.paths, &cas)?;
+        // Started by hand rather than by launchd: come back at the next login too.
+        if !self.paths.launch_agent().exists() {
+            let program = std::env::current_exe().context("cannot find the menu bar app's own path")?;
+            setup::start_at_login(&self.paths, &program)?;
+        }
+        setup::mark_welcomed(&self.paths);
+        Ok(outcome)
     }
 
     /// Act on a message from the panel's page.

@@ -8,11 +8,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use cas_core::select::{self, Candidate, Reason};
-use cas_core::settings::{self, Alias, Hooks, StatusLine};
+use cas_core::settings::{Alias, Hooks, StatusLine};
+use cas_core::setup::shell_quote;
 use cas_core::switch;
 use cas_core::state::{self, Usage, Window};
 use cas_core::fmt::{self, percent};
-use cas_core::paths::{write_atomic, LAUNCH_AGENT_LABEL};
+use cas_core::paths::LAUNCH_AGENT_LABEL;
 use cas_core::poll::{self, Failure};
 use cas_core::{links, trust, Config, Paths, Profile};
 use clap::{Parser, Subcommand};
@@ -127,7 +128,10 @@ fn run(command: Cmd) -> Result<()> {
     match command {
         Cmd::Add { name, no_login, email } => add(&paths, name, no_login, email.as_deref()),
         Cmd::Login { name, email } => login(&paths, &Config::load(&paths)?.find(&name)?, email.as_deref()),
-        Cmd::List { check } => list(&paths, check),
+        Cmd::List { check } => {
+            list(&paths, check)?;
+            offer_setup(&paths)
+        }
         Cmd::Use { name } => use_account(&paths, &name),
         Cmd::Current => {
             println!("{}", Config::load(&paths)?.current_profile().name);
@@ -566,25 +570,22 @@ fn remove(paths: &Paths, name: &str) -> Result<()> {
 
 fn setup(paths: &Paths) -> Result<()> {
     let exe = std::env::current_exe().context("cannot find the cas binary's own path")?;
-    let command = format!("{} statusline", shell_quote(&exe.to_string_lossy()));
-    let file = paths.default_claude_dir().join("settings.json");
-    match settings::install_status_line(&file, &command)? {
+    let outcome = cas_core::setup::run(paths, &exe)?;
+    let file = paths.claude_settings();
+    match outcome.status_line {
         StatusLine::Installed => println!("Status line: added to {}", file.display()),
         StatusLine::AlreadyInstalled => println!("Status line: already set up"),
         StatusLine::OtherCommand(existing) => println!(
-            "Status line: {} already uses `{existing}`. cas cannot see limits until its command is `{command}`.",
+            "Status line: {} already uses `{existing}`; left as it is. cas cannot read limits from it.",
             file.display()
         ),
     }
-
-    let hook = format!("{} hook", shell_quote(&exe.to_string_lossy()));
-    match settings::install_hooks(&file, &hook)? {
+    match outcome.hooks {
         Hooks::Installed => println!("Hooks: added to {} (open sessions can now move to another account)", file.display()),
         Hooks::AlreadyInstalled => println!("Hooks: already set up"),
     }
-
     let zshrc = paths.zshrc();
-    match settings::install_alias(&zshrc)? {
+    match outcome.alias {
         Alias::Installed => println!("`claude` alias: added to {} (open a new terminal to use it)", zshrc.display()),
         Alias::AlreadyInstalled => println!("`claude` alias: already set up"),
         Alias::OtherAlias(existing) => println!(
@@ -592,6 +593,8 @@ fn setup(paths: &Paths) -> Result<()> {
             zshrc.display()
         ),
     }
+    // Setting up in the terminal answers the welcome window as well.
+    cas_core::setup::mark_welcomed(paths);
 
     // The menu bar app comes with cas. A build of cas alone does without it.
     if menubar_program().is_some() {
@@ -601,6 +604,23 @@ fn setup(paths: &Paths) -> Result<()> {
     println!();
     println!("From now on `claude` starts on the account that has room.");
     println!("Add your other accounts with: cas add");
+    Ok(())
+}
+
+/// On a new install, the first plain `cas` leads to the welcome window, where
+/// one button wires cas to Claude Code. After that it is only a reminder.
+fn offer_setup(paths: &Paths) -> Result<()> {
+    if !cas_core::setup::pending(paths) {
+        return Ok(());
+    }
+    println!();
+    if cas_core::setup::welcomed(paths) || menubar_program().is_none() {
+        println!("Claude Code is not set up for cas yet. Finish with: cas setup");
+        return Ok(());
+    }
+    // The menu bar app opens the window by itself when it starts.
+    menubar(paths, true)?;
+    println!("Claude Code is not set up for cas yet: a window has opened to finish that.");
     Ok(())
 }
 
@@ -634,27 +654,7 @@ fn menubar(paths: &Paths, on: bool) -> Result<()> {
     }
 
     let app = menubar_program().context("cas-menubar is not installed next to cas; install cas again to get both")?;
-    let escaped = app.to_string_lossy().replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let text = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>{LAUNCH_AGENT_LABEL}</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>{escaped}</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>ProcessType</key>
-    <string>Interactive</string>
-</dict>
-</plist>
-"#
-    );
-    write_atomic(&plist, text.as_bytes()).with_context(|| format!("cannot write {}", plist.display()))?;
+    cas_core::setup::start_at_login(paths, &app)?;
     let started = launchctl(&["bootstrap", &domain, &plist.to_string_lossy()]).context("cannot run launchctl")?;
     if !started.success() {
         bail!("launchd refused to start the menu bar app (job file: {})", plist.display());
@@ -879,16 +879,6 @@ fn now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-}
-
-fn shell_quote(text: &str) -> String {
-    let plain = !text.is_empty()
-        && text.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+".contains(c));
-    if plain {
-        text.to_owned()
-    } else {
-        format!("'{}'", text.replace('\'', r"'\''"))
-    }
 }
 
 #[cfg(test)]

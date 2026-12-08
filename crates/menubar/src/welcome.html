@@ -1,0 +1,190 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+  /* The first window a new install shows: what cas is about to change, and
+     one button that does it. It sits on the window's own background. */
+  :root {
+    --text: rgba(0, 0, 0, .88); --quiet: rgba(0, 0, 0, .55); --rule: rgba(0, 0, 0, .1);
+    --card: rgba(255, 255, 255, .7); --edge: rgba(0, 0, 0, .1); --button: rgba(0, 0, 0, .07);
+    --honey: #e39a0b; --done: #2a9d4b; --over: #d7352b; --select: #0a6cff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --text: rgba(255, 255, 255, .9); --quiet: rgba(255, 255, 255, .55); --rule: rgba(255, 255, 255, .1);
+      --card: rgba(255, 255, 255, .05); --edge: rgba(255, 255, 255, .12); --button: rgba(255, 255, 255, .12);
+      --honey: #f6b02c; --done: #3ecf6a; --over: #ff5a4f; --select: #0a84ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: transparent; color: var(--text); cursor: default;
+    font: 13px/18px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-font-smoothing: antialiased;
+  }
+  body { display: flex; flex-direction: column; padding: 22px 28px 20px; }
+
+  .glass { display: block; width: 58px; height: 58px; margin: 0 auto 14px; }
+  .glass .rim { fill: none; stroke: currentColor; stroke-width: 1.05; opacity: .5; }
+  .glass .well { fill: currentColor; opacity: .07; }
+  .glass .liquid { fill: var(--honey); animation: drift 2.8s linear infinite; }
+  .glass .liquid.back { opacity: .42; animation: drift-back 4.3s linear infinite; }
+  .glass .level { transform: translateY(-0.6px); animation: fill 1s cubic-bezier(.2, .9, .25, 1) backwards; }
+  .glass .sway { animation: slosh 1.9s ease-out, sway 1.9s ease-in-out 1.9s infinite alternate; }
+  @keyframes drift { from { transform: translateX(0); } to { transform: translateX(-7px); } }
+  @keyframes drift-back { from { transform: translateX(-9.5px); } to { transform: translateX(0); } }
+  @keyframes sway { from { transform: rotate(-3.5deg); } to { transform: rotate(3.5deg); } }
+  @keyframes slosh {
+    0% { transform: rotate(-12deg); } 20% { transform: rotate(9deg); } 42% { transform: rotate(-6deg); }
+    64% { transform: rotate(3.5deg); } 84% { transform: rotate(-1.5deg); } 100% { transform: rotate(-3.5deg); }
+  }
+  @keyframes fill { from { transform: translateY(6.2px); } }
+
+  h1 { margin: 0 0 5px; font-size: 20px; line-height: 25px; font-weight: 600; letter-spacing: -.2px; text-align: center; }
+  .lead { margin: 0 auto 18px; max-width: 350px; color: var(--quiet); text-align: center; text-wrap: balance; }
+  .lead.failed { color: var(--over); -webkit-user-select: text; user-select: text; }
+  code { font: 12px/16px ui-monospace, "SF Mono", Menlo, monospace; }
+
+  /* The three changes, as rows of one list. */
+  ol { list-style: none; margin: 0; padding: 0; background: var(--card); border: .5px solid var(--edge); border-radius: 10px; }
+  li { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 10px; align-items: center; padding: 10px 14px 10px 12px; }
+  li + li { border-top: .5px solid var(--rule); }
+  .what { font-weight: 500; }
+  .why { display: block; font-weight: 400; color: var(--quiet); font-size: 12px; line-height: 16px; }
+  .where { color: var(--quiet); font-size: 11px; white-space: nowrap; }
+  .where.kept { color: var(--text); }
+
+  /* An empty ring until the step is done, then a check mark drawn into it. */
+  .mark { width: 18px; height: 18px; }
+  .mark circle { fill: none; stroke: currentColor; stroke-width: 1.2; opacity: .3; }
+  .mark path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12; stroke-dashoffset: 12; }
+  li { --wait: 0s; }
+  li:nth-child(2) { --wait: .14s; }
+  li:nth-child(3) { --wait: .28s; }
+  li.done .mark circle { fill: var(--done); stroke: var(--done); opacity: 1; transition: fill .25s var(--wait), stroke .25s var(--wait), opacity .25s var(--wait); }
+  li.kept .mark circle { opacity: .45; }
+  li.kept .mark path { stroke: currentColor; opacity: .7; }
+  li:is(.done, .kept) .mark path { stroke-dashoffset: 0; transition: stroke-dashoffset .3s ease-out calc(var(--wait) + .12s); }
+
+  footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 18px; }
+  button {
+    min-width: 84px; height: 28px; padding: 0 14px; border: 0; border-radius: 7px;
+    background: var(--button); color: inherit; font: inherit; cursor: default;
+  }
+  button:active { filter: brightness(.92); }
+  button.main { background: var(--select); background: AccentColor; color: #fff; font-weight: 500; }
+  button:focus-visible { outline: 3px solid color-mix(in srgb, AccentColor 45%, transparent); outline-offset: 1px; }
+  button:disabled { opacity: .5; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .glass :is(.level, .sway, .liquid) { animation: none !important; }
+    .mark * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<svg class="glass" viewBox="-9 -9 18 18" aria-hidden="true">
+  <clipPath id="well"><circle r="5.75"/></clipPath>
+  <circle class="rim" r="7.45"/>
+  <circle class="well" r="5.75"/>
+  <g clip-path="url(#well)"><g class="level"><g class="sway">
+    <path class="liquid back" id="back"/>
+    <path class="liquid" id="front"/>
+  </g></g></g>
+</svg>
+<h1 id="title">Finish setting up cas</h1>
+<p class="lead" id="lead">Three small changes connect cas to Claude Code. Anything you have already set up stays as it is.</p>
+
+<ol>
+  <li id="status_line">
+    <svg class="mark" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.4 9.4 7.9 11.9 12.7 6.3"/></svg>
+    <span class="what">Status line<span class="why">Reads how full each account is</span></span>
+    <span class="where">settings.json</span>
+  </li>
+  <li id="hooks">
+    <svg class="mark" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.4 9.4 7.9 11.9 12.7 6.3"/></svg>
+    <span class="what">Two hooks<span class="why">Move an open session when its account fills up</span></span>
+    <span class="where">settings.json</span>
+  </li>
+  <li id="alias">
+    <svg class="mark" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/><path d="M5.4 9.4 7.9 11.9 12.7 6.3"/></svg>
+    <span class="what"><code>claude</code> alias<span class="why">Starts Claude on the account that has room</span></span>
+    <span class="where">.zshrc</span>
+  </li>
+</ol>
+
+<footer>
+  <button id="second" data-act="later">Not Now</button>
+  <button id="first" class="main" data-act="setup">Set Up</button>
+</footer>
+
+<script>
+  // The page asks; Rust does the work and answers through finished() or failed().
+  const post = message => window.ipc && window.ipc.postMessage(message);
+  const $ = id => document.getElementById(id);
+
+  // The same liquid as the menu bar icon: two sine waves, each drawn a
+  // wavelength wider than the glass so it can drift without a seam.
+  function wave(length, swell, phase) {
+    let d = "";
+    for (let x = -7.75; x <= 5.75 + length + 2.01; x += 0.5) {
+      d += (d ? "L" : "M") + x.toFixed(2) + " " + (swell * Math.sin(x * 2 * Math.PI / length + phase)).toFixed(3);
+    }
+    return d + "V14.5H-7.75Z";
+  }
+  $("back").setAttribute("d", wave(9.5, 0.84, 2.1));
+  $("front").setAttribute("d", wave(7, 1.05, 0));
+
+  const SAID = { added: "Added", present: "Already there", kept: "Left as it is" };
+
+  // Each step reports "added", "present" (it was there already) or "kept"
+  // (the user has their own, which was not touched).
+  window.finished = result => {
+    for (const [step, state] of Object.entries(result)) {
+      const row = $(step);
+      row.classList.add(state === "kept" ? "kept" : "done");
+      const where = row.querySelector(".where");
+      where.textContent = SAID[state];
+      where.classList.toggle("kept", state === "kept");
+    }
+    $("title").textContent = "cas is ready";
+    const lead = $("lead");
+    lead.classList.remove("failed");
+    lead.replaceChildren("Open a new terminal and type ", Object.assign(document.createElement("code"), { textContent: "claude" }),
+      " as you always do. Add your other accounts to switch between them.");
+    set($("second"), "done", "Done");
+    set($("first"), "add", "Add Account…");
+    $("first").focus();
+  };
+
+  window.failed = message => {
+    const lead = $("lead");
+    lead.classList.add("failed");
+    lead.textContent = message;
+    set($("first"), "setup", "Try Again");
+  };
+
+  function set(button, act, label) {
+    button.dataset.act = act;
+    button.textContent = label;
+    button.disabled = false;
+  }
+
+  document.addEventListener("click", event => {
+    const button = event.target.closest("button[data-act]");
+    if (!button || button.disabled) return;
+    if (button.dataset.act === "setup") button.disabled = true;
+    post(button.dataset.act);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") $("second").click();
+    else if (event.key === "Enter" && document.activeElement?.tagName !== "BUTTON") $("first").click();
+  });
+  document.addEventListener("contextmenu", event => event.preventDefault());
+  $("first").focus();
+  post("ready");
+</script>
+</body>
+</html>

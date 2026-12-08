@@ -265,6 +265,7 @@
       option("ask", data.ask, "Ask Which Account at Start"),
       option("poll", data.poll, "Keep Limits Current"),
       el("hr"),
+      data.setup && el("button", { class: "row", act: "welcome" }, tick(false), "Finish Setting Up…"),
       el("button", { class: "row", act: "add" }, tick(false), "Add Account…"),
       ...commands(),
       el("button", { class: "row", act: "quit" }, tick(false), "Quit"),

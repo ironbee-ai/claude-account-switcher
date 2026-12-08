@@ -53,6 +53,16 @@ impl Paths {
         self.home.join(".claude")
     }
 
+    /// Claude Code's user settings: the status line and the hooks live here.
+    pub fn claude_settings(&self) -> PathBuf {
+        self.default_claude_dir().join("settings.json")
+    }
+
+    /// Exists once the welcome window has been answered.
+    pub fn welcome_marker(&self) -> PathBuf {
+        self.cas_dir().join("welcomed")
+    }
+
     pub fn default_claude_json(&self) -> PathBuf {
         self.home.join(".claude.json")
     }

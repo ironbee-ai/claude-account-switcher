@@ -26,9 +26,16 @@ pub struct Model {
     /// Whether Anthropic is asked for the limits of idle accounts.
     pub poll: bool,
     pub threshold: f64,
+    /// Claude Code is not wired to cas yet; the panel offers to finish that.
+    pub setup: bool,
 }
 
 impl Model {
+    pub fn unfinished(mut self, setup: bool) -> Self {
+        self.setup = setup;
+        self
+    }
+
     pub fn asking(mut self, ask: bool) -> Self {
         self.ask = ask;
         self
@@ -119,6 +126,7 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
         ask: false,
         poll: false,
         threshold,
+        setup: false,
     }
 }
 
