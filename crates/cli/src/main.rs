@@ -614,7 +614,7 @@ fn menubar(paths: &Paths, on: bool) -> Result<()> {
         .ok()
         .and_then(|exe| Some(exe.parent()?.join("cas-menubar")))
         .filter(|path| path.is_file())
-        .context("cas-menubar is not installed next to cas; run `cargo install --path crates/menubar`")?;
+        .context("cas-menubar is not installed next to cas; install cas again to get both")?;
     let escaped = app.to_string_lossy().replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let text = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>

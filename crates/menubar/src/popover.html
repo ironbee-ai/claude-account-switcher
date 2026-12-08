@@ -70,13 +70,25 @@
   .row[data-act]:is(:hover, :focus-visible) .glass .liquid { fill: currentColor; }
   .row[data-act]:is(:hover, :focus-visible) .glass .rim { opacity: .8; }
   .row[data-act]:is(:hover, :focus-visible) .glass .well { opacity: .16; }
-  /* The level sits at --y; the wave drifts sideways by exactly one wavelength. */
+  /* The level sits at --y. Two waves cross on the surface, each drifting by
+     exactly its own wavelength so the loop has no seam, and the whole surface
+     tips from side to side. Opening the panel pours the glasses and lets
+     them slosh until they settle. */
   .glass .level { transform: translateY(var(--y)); }
-  .glass .liquid { animation: drift 5s linear infinite; }
-  .opening .glass .level { animation: fill .7s cubic-bezier(.2, .9, .25, 1) backwards; }
-  @keyframes drift { to { transform: translateX(-7px); } }
+  .glass .sway { animation: sway 1.9s ease-in-out -.95s infinite alternate; }
+  .glass .liquid { animation: drift 2.8s linear infinite; }
+  .glass .liquid.back { opacity: .42; animation: drift-back 4.3s linear infinite; }
+  .opening .glass .level { animation: fill .9s cubic-bezier(.2, .9, .25, 1) backwards; }
+  .opening .glass .sway { animation: slosh 1.8s ease-out; }
+  @keyframes drift { from { transform: translateX(0); } to { transform: translateX(-7px); } }
+  @keyframes drift-back { from { transform: translateX(-9.5px); } to { transform: translateX(0); } }
+  @keyframes sway { from { transform: rotate(-3.5deg); } to { transform: rotate(3.5deg); } }
+  @keyframes slosh {
+    0% { transform: rotate(-12deg); } 20% { transform: rotate(9deg); } 42% { transform: rotate(-6deg); }
+    64% { transform: rotate(3.5deg); } 84% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); }
+  }
   @keyframes fill { from { transform: translateY(6.2px); } }
-  @media (prefers-reduced-motion: reduce) { .glass .liquid, .opening .glass .level { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .glass :is(.level, .sway, .liquid) { animation: none !important; } }
 
   /* Removing an account: a small cross that shows while the row is pointed
      at, then the row asks before anything happens. */
@@ -89,6 +101,17 @@
   .confirm button { font: inherit; padding: 3px 10px; border: 0; border-radius: 6px; background: var(--rule); color: inherit; cursor: default; }
   .confirm button:is(:hover, :focus-visible) { background: var(--edge); outline: 0; }
   .confirm .danger { color: var(--over); font-weight: 500; }
+
+  /* The commands, folded away under one row. Clicking one copies it. */
+  .fold, .command { grid-template-columns: 14px 1fr auto; }
+  .chevron { width: 9px; height: 9px; opacity: .55; transition: transform .15s; }
+  .chevron path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .open .chevron { transform: rotate(90deg); }
+  .command { padding-top: 5px; padding-bottom: 5px; }
+  .command code { display: block; font: 12px/16px ui-monospace, "SF Mono", Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .command .aside { font-size: 11px; opacity: 0; }
+  .command:is(:hover, :focus-visible) .aside, .command.copied .aside { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
 
   .note { padding: 3px 9px 5px 30px; font-size: 11px; line-height: 14px; color: var(--quiet); }
 </style>
@@ -123,13 +146,19 @@
   }
 
   // The glass from the menu bar icon, with the same proportions: a rim, a
-  // well, and liquid whose surface is a sine wave. The wave is drawn one
-  // wavelength wider than the glass so it can drift without a seam, and is
-  // tallest at half full, flat when empty or full.
-  const WELL = 5.75, WAVELENGTH = 7;
+  // well, and liquid whose surface is two sine waves, one behind the other.
+  // Each wave is drawn a wavelength wider than the glass, with room to tip.
+  const WELL = 5.75, FRONT = 7, BACK = 9.5, SPARE = 2;
   let glasses = 0;
+  function wave(length, swell, phase) {
+    let d = "";
+    for (let x = -WELL - SPARE; x <= WELL + length + SPARE + 0.01; x += 0.5) {
+      d += (d ? "L" : "M") + x.toFixed(2) + " " + (swell * Math.sin(x * 2 * Math.PI / length + phase)).toFixed(3);
+    }
+    return d + `V${2 * WELL + 3}H${-WELL - SPARE}Z`;
+  }
   function glass(share) {
-    const id = "well" + glasses++;
+    const n = glasses++, id = "well" + n;
     const svg = el("svg", { class: "glass", viewBox: "-9 -9 18 18", "aria-hidden": "true" },
       shape("clipPath", { id }, shape("circle", { r: WELL })),
       shape("circle", { class: "rim", r: 7.45 }),
@@ -137,16 +166,16 @@
     if (share > 0) {
       // A few percent would be a line too thin to see: draw at least a sip.
       const used = Math.min(1, Math.max(0.09, share));
-      const swell = 0.75 * Math.sqrt(4 * used * (1 - used));
-      let d = "";
-      for (let x = -WELL; x <= WELL + WAVELENGTH + 0.01; x += 0.5) {
-        d += (d ? "L" : "M") + x.toFixed(2) + " " + (swell * Math.sin(x * 2 * Math.PI / WAVELENGTH)).toFixed(3);
-      }
-      d += `V${2 * WELL + 1}H${-WELL}Z`;
+      // Tallest at half full, and never deeper than the liquid itself.
+      const swell = Math.min(0.5 + 0.55 * Math.sqrt(4 * used * (1 - used)), used * 2 * WELL * 0.6);
       const surface = WELL - used * 2 * WELL;
+      // Each glass starts its waves somewhere else, so no two move alike.
+      const late = seconds => `animation-delay:-${(n * seconds % 4).toFixed(2)}s`;
       svg.append(shape("g", { "clip-path": `url(#${id})` },
         shape("g", { class: "level", style: `--y:${surface.toFixed(2)}px` },
-          shape("path", { class: "liquid", d }))));
+          shape("g", { class: "sway" },
+            shape("path", { class: "liquid back", d: wave(BACK, swell * 0.8, 2.1), style: late(0.83) }),
+            shape("path", { class: "liquid", d: wave(FRONT, swell, 0), style: late(0.61) })))));
     }
     return svg;
   }
@@ -193,11 +222,40 @@
 
   const option = (act, on, label) => el("button", { class: "row", act, role: "menuitemcheckbox", "aria-checked": String(on) }, tick(on), label);
 
-  let last = null;
+  // What to type, for the things the panel cannot do from here.
+  const COMMANDS = [
+    ["claude", "Start Claude on the account that has room"],
+    ["!cas next", "In Claude: move this session to the next account"],
+    ["!cas next --to NAME", "In Claude: move this session to that account"],
+    ["cas", "List the accounts and their limits"],
+    ["cas use NAME", "Start new sessions on that account"],
+    ["cas add", "Add an account and sign in to it"],
+    ["cas login NAME", "Sign in to an account again"],
+    ["cas --help", "Everything else"],
+  ];
+  let helping = false, copied = null, copiedTimer = 0;
+
+  function commands() {
+    const fold = el("button", { class: "row fold" + (helping ? " open" : ""), act: "toggle-help", "aria-expanded": String(helping) },
+      tick(false), "Commands",
+      el("svg", { class: "chevron", viewBox: "0 0 9 9" }, shape("path", { d: "M3 1.2 6.4 4.5 3 7.8" })));
+    if (!helping) return [fold];
+    return [fold, ...COMMANDS.map(([command, what]) =>
+      el("button", { class: "row command" + (copied === command ? " copied" : ""), act: "copy:" + command, title: "Copy" },
+        tick(false), el("span", { class: "who" }, el("code", {}, command), el("span", { class: "mail" }, what)),
+        el("span", { class: "aside" }, copied === command ? "Copied" : "Copy")))];
+  }
+
+  let last = null, shown = "";
   window.render = data => {
     last = data;
-    glasses = 0;
     if (!data.accounts.some(a => a.name === confirming)) confirming = null;
+    // Nothing new to show: leave the page alone, so the liquid keeps moving
+    // instead of starting over each time the numbers are read again.
+    const showing = JSON.stringify([data, confirming, helping, copied]);
+    if (showing === shown) return;
+    shown = showing;
+    glasses = 0;
     const parts = [
       el("div", { class: "row head" }, el("span", {}, "Account"), el("span", {}, "5 hours"), el("span", {}, "7 days")),
       ...data.accounts.map(a => account(a, data.threshold)),
@@ -208,6 +266,7 @@
       option("poll", data.poll, "Keep Limits Current"),
       el("hr"),
       el("button", { class: "row", act: "add" }, tick(false), "Add Account…"),
+      ...commands(),
       el("button", { class: "row", act: "quit" }, tick(false), "Quit"),
     ];
     // replaceChildren would print a missing part as the text "false".
@@ -217,12 +276,20 @@
   };
 
   // Called by the window each time it opens: the glasses fill from empty.
+  let settled = 0;
   window.opened = () => {
     const panel = document.getElementById("panel");
     confirming = null;
+    helping = false;
+    copied = null;
     if (last) window.render(last);
+    // Off, a layout, and on again: so the pour starts over even when the
+    // panel is opened again before the last one settled.
+    panel.classList.remove("opening");
+    void panel.offsetWidth;
     panel.classList.add("opening");
-    setTimeout(() => panel.classList.remove("opening"), 800);
+    clearTimeout(settled);
+    settled = setTimeout(() => panel.classList.remove("opening"), 1800);
   };
 
   // Tell the window how tall the content is, so it fits without scrolling.
@@ -239,6 +306,14 @@
     // Asking and cancelling stay on the page; only the answer goes to Rust.
     if (action.startsWith("ask-remove:")) confirming = action.slice("ask-remove:".length);
     else if (action === "cancel-remove") confirming = null;
+    else if (action === "toggle-help") helping = !helping;
+    else if (action.startsWith("copy:")) {
+      // Rust puts it on the clipboard; the row says so for a moment.
+      post(action);
+      copied = action.slice("copy:".length);
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => { copied = null; window.render(last); }, 1400);
+    }
     else return post(action);
     window.render(last);
   }

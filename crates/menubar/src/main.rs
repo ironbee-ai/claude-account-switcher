@@ -10,9 +10,10 @@ mod panel;
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -250,6 +251,9 @@ impl App {
                     panel.fit(height.parse().unwrap_or(0.0));
                     return Ok(());
                 }
+                if let Some(command) = message.strip_prefix("copy:") {
+                    return copy(command);
+                }
                 if message == "add" || message.starts_with("login:") {
                     // Signing in continues in Terminal and the browser.
                     panel.close();
@@ -324,6 +328,19 @@ fn cas_binary() -> PathBuf {
         .and_then(|exe| Some(exe.parent()?.join("cas")))
         .filter(|sibling| sibling.is_file())
         .unwrap_or_else(|| PathBuf::from("cas"))
+}
+
+/// Put a command from the panel's list on the clipboard.
+fn copy(text: &str) -> Result<()> {
+    let mut pbcopy = Command::new("/usr/bin/pbcopy")
+        .stdin(Stdio::piped())
+        .spawn()
+        .context("could not run pbcopy")?;
+    if let Some(mut stdin) = pbcopy.stdin.take() {
+        stdin.write_all(text.as_bytes())?;
+    }
+    pbcopy.wait()?;
+    Ok(())
 }
 
 fn notify(message: &str) {
