@@ -50,11 +50,7 @@ brew install ironbee-ai/tap/cas
 cas setup
 ```
 
-```bash
-cas menubar on
-```
-
-Then add your other accounts, one at a time:
+The menu bar icon appears. Then add your other accounts, one at a time:
 
 ```bash
 cas add
@@ -63,17 +59,16 @@ cas add
 Open a new terminal and type `claude` as you always do.
 
 <details>
-<summary><strong>What <code>cas setup</code> and <code>cas menubar on</code> change</strong></summary>
+<summary><strong>What <code>cas setup</code> changes</strong></summary>
 
 <br>
 
-`cas setup` makes three changes and leaves anything you already configured alone:
+`cas setup` makes four changes and leaves anything you already configured alone:
 
 - Adds a status line command to `~/.claude/settings.json`. This is where limits are read from.
 - Adds two hooks (`Stop` and `StopFailure`) to the same file. They are what moves an open session.
 - Adds `alias claude='cas run --'` to `~/.zshrc`, so a plain `claude` goes through `cas`.
-
-`cas menubar on` starts the menu bar app and registers it to start at login. `cas menubar off` undoes both.
+- Starts the menu bar app and registers it to start at login. `cas menubar off` undoes that, `cas menubar on` brings it back.
 
 </details>
 
@@ -82,17 +77,13 @@ Open a new terminal and type `claude` as you always do.
 
 <br>
 
-To update, upgrade the package and start the menu bar app again so it runs the new version:
+To update, upgrade the package. The menu bar app notices and restarts itself as the new version within a few seconds.
 
 ```bash
 brew upgrade cas
 ```
 
-```bash
-cas menubar on
-```
-
-Without Homebrew, a Rust toolchain (1.92 or newer) builds both programs from source. Run `cas setup` and `cas menubar on` afterwards, as above.
+Without Homebrew, a Rust toolchain (1.92 or newer) builds both programs from source. Run `cas setup` afterwards, as above.
 
 ```bash
 cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar
@@ -222,7 +213,7 @@ An account is a Claude Code config folder with its own login:
 |---|---|
 | `~/.claude/settings.json` | Adds `statusLine` and two `hooks` entries (`cas setup`) |
 | `~/.zshrc` | Adds the `claude` alias (`cas setup`) |
-| `~/Library/LaunchAgents/dev.cas.menubar.plist` | Login item for the menu bar app (`cas menubar on`) |
+| `~/Library/LaunchAgents/dev.cas.menubar.plist` | Login item for the menu bar app (`cas setup`, `cas menubar on`) |
 | `<account>/.claude.json` | Sets `hasTrustDialogAccepted` for a folder another account already trusts |
 | macOS Keychain | Read-only, and only with `cas poll on` |
 

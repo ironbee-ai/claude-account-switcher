@@ -18,21 +18,16 @@ brew install ironbee-ai/tap/cas
 cas setup
 ```
 
-`cas setup` üç şey yapar:
+Menü çubuğunda simge belirir. `cas setup` dört şey yapar:
 
 - `~/.claude/settings.json` dosyasına status line'ı ekler; limitler buradan okunur. Başka bir status line varsa dokunmaz.
 - Aynı dosyaya, bir tur bittiğinde çalışan iki kanca ekler; açık oturumun başka hesaba geçmesi bunlarla olur. Var olan kancalarınıza dokunmaz.
 - `~/.zshrc` dosyasına `alias claude='cas run --'` ekler. Yeni terminalde `claude` yazmak yeterlidir.
+- Menü çubuğu uygulamasını başlatır ve her oturum açılışında açılacak şekilde kaydeder. `cas menubar off` bunu geri alır, `cas menubar on` yeniden açar.
 
-Menü çubuğu uygulamasını başlatmak ve her oturum açılışında açılmasını sağlamak için:
+Güncellemek için `brew upgrade cas` yeterlidir; menü çubuğu uygulaması birkaç saniye içinde kendini yeni sürümle yeniden başlatır.
 
-```bash
-cas menubar on
-```
-
-Güncellemek için `brew upgrade cas`, ardından menü çubuğu uygulaması yeni sürümle açılsın diye yeniden `cas menubar on`.
-
-Homebrew kullanmıyorsanız Rust araç zinciriyle (1.92 ya da yenisi) kaynaktan derleyebilirsiniz; sonrasında yine `cas setup` ve `cas menubar on` çalıştırılır:
+Homebrew kullanmıyorsanız Rust araç zinciriyle (1.92 ya da yenisi) kaynaktan derleyebilirsiniz; sonrasında yine `cas setup` çalıştırılır:
 
 ```bash
 cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas cas-menubar

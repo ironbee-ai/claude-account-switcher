@@ -11,7 +11,8 @@ mod panel;
 use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -69,6 +70,7 @@ fn main() -> Result<()> {
     // When the recorded usage is read next. Kept apart from the events
     // below, which would otherwise push it back every time one arrives.
     let mut next_tick = Instant::now() + REFRESH;
+    let mut program = Program::running();
     event_loop.run(move |event, target, control_flow| {
         match event {
             // The tray item and the panel must be created once the loop is running.
@@ -97,6 +99,8 @@ fn main() -> Result<()> {
                         panel.open();
                     }
                 }
+                // After an upgrade, carry on as the new version.
+                program.restart_if_replaced();
                 app.refresh();
                 next_tick = Instant::now() + REFRESH;
             }
@@ -328,6 +332,56 @@ fn cas_binary() -> PathBuf {
         .and_then(|exe| Some(exe.parent()?.join("cas")))
         .filter(|sibling| sibling.is_file())
         .unwrap_or_else(|| PathBuf::from("cas"))
+}
+
+/// The file this app was started from, watched so that an upgrade takes
+/// effect without anyone restarting the app.
+struct Program {
+    path: Option<PathBuf>,
+    started_as: Option<Stamp>,
+    last_seen: Option<Stamp>,
+}
+
+/// Enough to tell one installed copy from the next. Homebrew swaps what the
+/// path links to; `cargo install` writes a new file in place.
+#[derive(Clone, PartialEq)]
+struct Stamp {
+    target: PathBuf,
+    inode: u64,
+    modified: SystemTime,
+    size: u64,
+}
+
+impl Stamp {
+    fn of(path: &PathBuf) -> Option<Self> {
+        let target = fs::canonicalize(path).ok()?;
+        let file = fs::metadata(&target).ok()?;
+        Some(Self { target, inode: file.ino(), modified: file.modified().ok()?, size: file.len() })
+    }
+}
+
+impl Program {
+    fn running() -> Self {
+        let path = std::env::current_exe().ok();
+        let started_as = path.as_ref().and_then(Stamp::of);
+        Self { path, last_seen: started_as.clone(), started_as }
+    }
+
+    /// Replace this process with the newly installed program. Waits until
+    /// the file looks the same twice in a row, so a copy that is still
+    /// being written is never started.
+    fn restart_if_replaced(&mut self) {
+        let Some(path) = &self.path else { return };
+        let now = Stamp::of(path);
+        let settled = now.is_some() && now == self.last_seen;
+        self.last_seen = now.clone();
+        if settled && now != self.started_as {
+            let error = Command::new(path).exec();
+            eprintln!("cas-menubar: could not restart as the new version: {error}");
+            // Do not try again on every tick.
+            self.started_as = now;
+        }
+    }
 }
 
 /// Put a command from the panel's list on the clipboard.

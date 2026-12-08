@@ -93,7 +93,7 @@ enum Cmd {
     Rename { name: String, new_name: String },
     /// Stop managing an account; its folder and sign-in are left in place
     Remove { name: String },
-    /// One-time setup: limit tracking in Claude Code's status line and a `claude` alias in ~/.zshrc
+    /// One-time setup: limit tracking, the `claude` alias in ~/.zshrc, and the menu bar app
     Setup,
     /// Show the accounts in the macOS menu bar, now and at every login (or stop doing so)
     Menubar {
@@ -593,10 +593,21 @@ fn setup(paths: &Paths) -> Result<()> {
         ),
     }
 
+    // The menu bar app comes with cas. A build of cas alone does without it.
+    if menubar_program().is_some() {
+        menubar(paths, true)?;
+    }
+
     println!();
     println!("From now on `claude` starts on the account that has room.");
     println!("Add your other accounts with: cas add");
     Ok(())
+}
+
+/// The menu bar app, when it is installed next to this program.
+fn menubar_program() -> Option<PathBuf> {
+    let app = std::env::current_exe().ok()?.parent()?.join("cas-menubar");
+    app.is_file().then_some(app)
 }
 
 /// Start or stop the menu bar app through a per-user launchd job, which also
@@ -622,11 +633,7 @@ fn menubar(paths: &Paths, on: bool) -> Result<()> {
         return Ok(());
     }
 
-    let app = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join("cas-menubar")))
-        .filter(|path| path.is_file())
-        .context("cas-menubar is not installed next to cas; install cas again to get both")?;
+    let app = menubar_program().context("cas-menubar is not installed next to cas; install cas again to get both")?;
     let escaped = app.to_string_lossy().replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let text = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
