@@ -47,8 +47,8 @@ Tarayıcı, claude.ai'de o an açık olan hesapla giriş yapar. Yeni hesap var o
 
 Normalde tek yapacağınız `claude` yazmaktır.
 
-- **Yeni oturum:** Tercih edilen hesapta yer varsa orada açılır. Hesap %90'a ulaştıysa sıradaki yeri olan hesapta açılır.
-- **Sormasını isterseniz:** `cas ask on` ile `claude` her açılışta hesapları doluluklarıyla listeler ve hangisiyle açılacağını sorar. Enter önerilen hesabı alır; numara ya da hesap adı yazarak başkasını seçersiniz. Tek hesap varken, `--account` verildiğinde ve `claude -p` çalıştırmalarında sormaz.
+- **Yeni oturum:** `claude` hesapları doluluklarıyla listeler ve hangisiyle açılacağını sorar. Enter önerilen hesabı alır: tercih edilen hesapta yer varsa onu, hesap %90'a ulaştıysa sıradaki yeri olan hesabı. Numara ya da hesap adı yazarak başkasını seçersiniz. Tek hesap varken, `--account` verildiğinde ve `claude -p` çalıştırmalarında sormaz.
+- **Sormasını istemezseniz:** `cas ask off` ile `claude` sormadan önerilen hesapta açılır.
 - **Oturum açıkken hesap dolarsa:** Claude yanıtını bitirdiğinde `cas` oturumu kapatır ve aynı konuşmayı sıradaki yeri olan hesapta yeniden açar. Sizin bir şey yazmanız gerekmez; ekran bir an yenilenir. Status line geçişten önce `near limit: continues on account2 after this turn` yazar.
 - **Limit hatasıyla biten tur:** Aynı geçiş yapılır ve yarım kalan iş için Claude'a kendiliğinden "Continue from where you left off." gönderilir.
 - **İstediğiniz an elle geçiş:** Oturumu kapatmadan, Claude'un mesaj kutusuna `!cas next` yazın; konuşma sıradaki hesapta sürer. Belirli bir hesap için `!cas next --to account2`. Baştaki `!` komutu Claude'a mesaj olarak göndermez, doğrudan çalıştırır.
@@ -70,7 +70,7 @@ Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
 | `cas next [--to ad]` | Sıradaki (ya da adı verilen) hesaba geçer, konuşmayı sürdürür. Oturum içinde `!cas next` olarak yazılır |
 | `cas use <ad>` | Tercih edilen hesabı seçer |
 | `cas auto on\|off` | Otomatik geçişi açar ya da kapatır |
-| `cas ask on\|off` | Açılışta hangi hesabın kullanılacağını sorar ya da sormaz |
+| `cas ask on\|off` | Açılışta hangi hesabın kullanılacağını sorar ya da sormaz (varsayılan: sorar) |
 | `cas poll on\|off` | Kullanılmayan hesapların limitini Anthropic'e sorar ya da sormaz |
 | `cas run --account <ad> -- …` | Bir kereliğine belirli hesapla başlatır |
 | `cas list --check` | Her girişin geçerliliğini Claude Code'a sorar |

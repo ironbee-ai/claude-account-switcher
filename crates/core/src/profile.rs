@@ -18,7 +18,7 @@ pub struct Config {
     /// Leave a nearly full account for the next one when starting Claude. Missing means on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto: Option<bool>,
-    /// Ask which account to use when Claude is started from a terminal. Missing means off.
+    /// Ask which account to use when Claude is started from a terminal. Missing means on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<bool>,
     /// Ask Anthropic for the usage of accounts no session here is reporting
@@ -74,7 +74,7 @@ impl Config {
     }
 
     pub fn ask_at_start(&self) -> bool {
-        self.ask.unwrap_or(false)
+        self.ask.unwrap_or(true)
     }
 
     pub fn polls_accounts(&self) -> bool {
@@ -303,17 +303,17 @@ mod tests {
     fn auto_and_threshold_defaults() {
         let mut config = Config::default();
         assert!(config.auto_switch());
-        assert!(!config.ask_at_start());
+        assert!(config.ask_at_start());
         assert!(!config.polls_accounts(), "reading the sign-in is opt-in");
         assert_eq!(config.threshold(), 90.0);
         config.threshold = Some(250.0);
         assert_eq!(config.threshold(), 90.0, "out-of-range values are ignored");
         config.threshold = Some(80.0);
         config.auto = Some(false);
-        config.ask = Some(true);
+        config.ask = Some(false);
         let back: Config = toml::from_str(&toml::to_string_pretty(&config).unwrap()).unwrap();
         assert!(!back.auto_switch());
-        assert!(back.ask_at_start());
+        assert!(!back.ask_at_start());
         assert_eq!(back.threshold(), 80.0);
     }
 

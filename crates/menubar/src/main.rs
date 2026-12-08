@@ -379,7 +379,7 @@ impl App {
             config.poll = (!config.polls_accounts()).then_some(true);
             config.save(&self.paths)
         } else if id == "ask" {
-            config.ask = (!config.ask_at_start()).then_some(true);
+            config.ask = config.ask_at_start().then_some(false);
             config.save(&self.paths)
         } else {
             Ok(())

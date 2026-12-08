@@ -114,13 +114,16 @@ The browser signs in as whichever account is logged in to claude.ai there. If th
 
 | Situation | What happens |
 |---|---|
-| You start a session | It opens on the preferred account, or on the next one with room if that is at 90% or more |
+| You start a session | `cas` lists your accounts with how full each is and asks which to use. Enter takes the suggested one: the preferred account, or the next one with room if that is at 90% or more |
+| You would rather not be asked | `cas ask off`, and the suggested account is used straight away |
 | The account fills up mid-session | When Claude finishes its turn, the session closes and the same conversation reopens on the next account with room |
 | A turn dies of a rate limit | Same move, and `Continue from where you left off.` is sent so the work resumes |
 | You want to move now | Type `!cas next` in Claude's prompt, or `!cas next --to account2` for a specific account |
 | The session is already closed | `cas next` in the terminal reopens the latest conversation on the next account |
 
 The leading `!` runs the command directly instead of sending it to Claude.
+
+The question at the start is skipped with a single account, with `--account`, and for `claude -p` runs.
 
 A move is a restart of Claude on the same conversation, which has a few consequences:
 
@@ -139,7 +142,7 @@ A move is a restart of Claude on the same conversation, which has a few conseque
 | `cas next [--to name]` | Move to the next (or the named) account and continue the conversation |
 | `cas use <name>` | Choose the preferred account |
 | `cas auto on\|off` | Turn automatic account selection and automatic moves on or off |
-| `cas ask on\|off` | Ask which account to use each time `claude` starts |
+| `cas ask on\|off` | Ask which account to use each time `claude` starts (on by default) |
 | `cas poll on\|off` | Ask Anthropic for the limits of accounts you are not using right now |
 | `cas run --account <name> -- …` | Start on a specific account for one run |
 | `cas list --check` | Also ask Claude Code whether each sign-in is still valid |

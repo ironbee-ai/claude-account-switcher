@@ -290,7 +290,7 @@ fn report_failures(failures: &[(String, Failure)]) {
 
 fn set_ask(paths: &Paths, on: bool) -> Result<()> {
     let mut config = Config::load(paths)?;
-    config.ask = on.then_some(true);
+    config.ask = (!on).then_some(false);
     config.save(paths)?;
     if on {
         println!("`cas run` now asks which account to use. Enter takes the suggested one.");
