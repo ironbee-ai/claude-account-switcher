@@ -30,7 +30,7 @@ struct Cli {
 enum Cmd {
     /// Create an account and sign in to it with `claude auth login`
     Add {
-        /// Name for the account; picked for you (account2, account3, …) when left out
+        /// Name for the account; picked for you (account1, account2, …) when left out
         name: Option<String>,
         /// Only create the folder; sign in later with `cas login`
         #[arg(long)]
@@ -89,6 +89,8 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "CLAUDE_ARGS")]
         args: Vec<String>,
     },
+    /// Give an account another name; it stays signed in
+    Rename { name: String, new_name: String },
     /// Stop managing an account; its folder and sign-in are left in place
     Remove { name: String },
     /// One-time setup: limit tracking in Claude Code's status line and a `claude` alias in ~/.zshrc
@@ -136,6 +138,7 @@ fn run(command: Cmd) -> Result<()> {
         Cmd::Poll { state } => set_poll(&paths, state == "on"),
         Cmd::Next { to, args } => next(&paths, to.as_deref(), args),
         Cmd::Run { account, args } => launch(&paths, account.as_deref(), &args),
+        Cmd::Rename { name, new_name } => rename(&paths, &name, &new_name),
         Cmd::Remove { name } => remove(&paths, &name),
         Cmd::Setup => setup(&paths),
         Cmd::Menubar { state } => menubar(&paths, state == "on"),
@@ -537,6 +540,15 @@ fn prepare(paths: &Paths, profile: &Profile) {
     if profile.account(paths).is_some() {
         let _ = trust::carry(&others, &profile.claude_json(paths), &folder);
     }
+}
+
+fn rename(paths: &Paths, name: &str, new_name: &str) -> Result<()> {
+    let mut config = Config::load(paths)?;
+    config.rename(name, new_name)?;
+    config.save(paths)?;
+    state::rename(paths, name, new_name);
+    println!("'{name}' is now '{new_name}'. Its folder and sign-in are untouched.");
+    Ok(())
 }
 
 fn remove(paths: &Paths, name: &str) -> Result<()> {

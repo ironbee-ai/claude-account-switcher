@@ -44,7 +44,7 @@ cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas ca
 cas add
 ```
 
-Hesaba `account2`, `account3` gibi bir ad verilir (kendi adınızı da yazabilirsiniz: `cas add is`), tarayıcıda giriş sayfası açılır. Menü çubuğundaki **Add account…** aynı şeyi yapar.
+Hesaba `account1`, `account2` gibi bir ad verilir (kendi adınızı da yazabilirsiniz: `cas add is`), tarayıcıda giriş sayfası açılır. Menü çubuğundaki **Add account…** aynı şeyi yapar.
 
 Tarayıcı, claude.ai'de o an açık olan hesapla giriş yapar. Yeni hesap var olan bir hesapla aynı kullanıcıya bağlanırsa `cas` bunu söyler; tarayıcıda claude.ai'den çıkıp Enter'a basmanız yeterlidir, giriş yeniden başlar. E-postayı önceden doldurmak için: `cas add --email kisi@ornek.com`.
 
@@ -56,7 +56,7 @@ Normalde tek yapacağınız `claude` yazmaktır.
 - **Sormasını isterseniz:** `cas ask on` ile `claude` her açılışta hesapları doluluklarıyla listeler ve hangisiyle açılacağını sorar. Enter önerilen hesabı alır; numara ya da hesap adı yazarak başkasını seçersiniz. Tek hesap varken, `--account` verildiğinde ve `claude -p` çalıştırmalarında sormaz.
 - **Oturum açıkken hesap dolarsa:** Claude yanıtını bitirdiğinde `cas` oturumu kapatır ve aynı konuşmayı sıradaki yeri olan hesapta yeniden açar. Sizin bir şey yazmanız gerekmez; ekran bir an yenilenir. Status line geçişten önce `near limit: continues on account2 after this turn` yazar.
 - **Limit hatasıyla biten tur:** Aynı geçiş yapılır ve yarım kalan iş için Claude'a kendiliğinden "Continue from where you left off." gönderilir.
-- **İstediğiniz an elle geçiş:** Oturumu kapatmadan, Claude'un mesaj kutusuna `!cas next` yazın; konuşma sıradaki hesapta sürer. Belirli bir hesap için `!cas next --to account3`. Baştaki `!` komutu Claude'a mesaj olarak göndermez, doğrudan çalıştırır.
+- **İstediğiniz an elle geçiş:** Oturumu kapatmadan, Claude'un mesaj kutusuna `!cas next` yazın; konuşma sıradaki hesapta sürer. Belirli bir hesap için `!cas next --to account2`. Baştaki `!` komutu Claude'a mesaj olarak göndermez, doğrudan çalıştırır.
 - **Oturum kapalıyken:** Terminalde `cas next` son konuşmayı sıradaki hesapta açar.
 
 Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
@@ -80,13 +80,14 @@ Açık oturumdaki geçiş bir yeniden başlatmadır, şunları bilin:
 | `cas run --account <ad> -- …` | Bir kereliğine belirli hesapla başlatır |
 | `cas list --check` | Her girişin geçerliliğini Claude Code'a sorar |
 | `cas menubar on\|off` | Menü çubuğu uygulamasını başlatır ya da durdurur |
+| `cas rename <ad> <yeni-ad>` | Hesaba başka bir ad verir; giriş yerinde kalır |
 | `cas remove <ad>` | Hesabı listeden çıkarır; klasör ve giriş yerinde kalır |
 
 `default` hesabı, `~/.claude` içindeki mevcut girişinizdir.
 
 ### Menü çubuğu
 
-Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`account2 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Simgeye tıklayınca bir panel açılır ([görsel](docs/panel.png)): her hesabın hangi e-postayla giriş yaptığı ve 5 saatlik ile 7 günlük limiti için kullanım kadar dolmuş birer bardak, yanında sıfırlanma saatiyle görünür. Onay işareti `claude`'un şu an açılacağı hesabı gösterir; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır. Satırın sağındaki çarpı, onay sorduktan sonra hesabı `cas`'tan çıkarır; girişi Mac'te kalır. Ayarlar hesapların altındaki satırlardadır. **Commands** satırı terminalde ya da Claude'un içinde yazılacak komutların kısa listesini açar; birine tıklamak onu panoya kopyalar. Panel başka bir yere tıklayınca kapanır.
+Başlıkta yeni oturumun açılacağı hesap ve doluluk oranı durur (`Account 1 12%`). Yanındaki simge aynı oranı gösterir ([görsel](docs/icon-states.svg)): yuvarlak bir bardak, kullanım arttıkça dalgalı bir sıvıyla dolar. Çerçevenin üstü açıksa otomatik geçiş kapalıdır; bardağın içinde ünlem varsa hiçbir hesapta yer yoktur. Simgeye tıklayınca bir panel açılır ([görsel](docs/panel.png)): her hesabın hangi e-postayla giriş yaptığı ve 5 saatlik ile 7 günlük limiti için kullanım kadar dolmuş birer bardak, yanında sıfırlanma saatiyle görünür. Onay işareti `claude`'un şu an açılacağı hesabı gösterir; bir hesaba tıklamak onu tercih edilen yapar, giriş yapılmamış hesaba tıklamak girişi başlatır. Satırın sağındaki çarpı, onay sorduktan sonra hesabı `cas`'tan çıkarır; girişi Mac'te kalır. Ayarlar hesapların altındaki satırlardadır. **Commands** satırı terminalde ya da Claude'un içinde yazılacak komutların kısa listesini açar; birine tıklamak onu panoya kopyalar. Panel başka bir yere tıklayınca kapanır.
 
 ## Limitleri güncel tutmak (`cas poll on`)
 

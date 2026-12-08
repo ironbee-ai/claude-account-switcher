@@ -42,7 +42,10 @@ impl Model {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
+    /// What the account is called in commands and in the settings.
     pub name: String,
+    /// The same name as the panel writes it: `Account 2` for `account2`.
+    pub label: String,
     /// The address the account is signed in as. With names like `account2`
     /// it is the only thing that says whose account a row is.
     pub email: Option<String>,
@@ -81,6 +84,7 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
         .enumerate()
         .map(|(index, candidate)| Row {
             name: candidate.name.clone(),
+            label: fmt::label(&candidate.name),
             email: candidate.email.clone(),
             signed_in: candidate.signed_in,
             preferred: index == preferred,
@@ -96,9 +100,9 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
     let note = match (auto, choice.reason) {
         (true, Reason::SpilledOver) => Some(format!(
             "{} is {}, so new sessions start on {}.",
-            wanted.name,
+            fmt::label(&wanted.name),
             if wanted.signed_in { format!("at {:.0}%", wanted.used()) } else { "signed out".into() },
-            all[active].name,
+            fmt::label(&all[active].name),
         )),
         (_, Reason::NothingFree) if wanted.signed_in && all.len() > 1 => {
             Some("No account has room right now.".to_owned())
@@ -131,8 +135,8 @@ fn glyph(active: &Candidate, auto: bool, threshold: f64) -> Glyph {
 
 fn title(active: &Candidate) -> String {
     match &active.usage {
-        Some(_) => format!("{} {:.0}%", active.name, active.used()),
-        None => active.name.clone(),
+        Some(_) => format!("{} {:.0}%", fmt::label(&active.name), active.used()),
+        None => fmt::label(&active.name),
     }
 }
 
@@ -160,7 +164,7 @@ mod tests {
         let model = build(&all, 0, true, 90.0);
         assert_eq!(model.title, "work 12%");
         assert_eq!(model.icon, Glyph { used: Some(0.12), state: State::Auto });
-        assert_eq!(model.note.as_deref(), Some("default is at 93%, so new sessions start on work."));
+        assert_eq!(model.note.as_deref(), Some("Default is at 93%, so new sessions start on work."));
         assert!(model.accounts[0].preferred && !model.accounts[1].preferred);
         assert!(!model.accounts[0].removable && model.accounts[1].removable, "only added accounts can be removed");
         assert!(model.accounts[1].active && !model.accounts[0].active);
@@ -170,7 +174,7 @@ mod tests {
     fn with_auto_off_the_preferred_account_is_shown_even_when_full() {
         let all = [account("default", Some(93.0)), account("work", Some(12.0))];
         let model = build(&all, 0, false, 90.0);
-        assert_eq!(model.title, "default 93%");
+        assert_eq!(model.title, "Default 93%");
         assert_eq!(model.icon.state, State::Alert, "the account in use has no room");
         assert_eq!(model.note, None);
         assert!(model.accounts[0].active);
@@ -195,14 +199,14 @@ mod tests {
         let fresh = &model.accounts[1];
         assert_eq!((fresh.used, &fresh.five, fresh.signed_in), (None, &None, true));
         assert!(!model.accounts[2].signed_in && !model.accounts[2].active);
-        assert_eq!(model.title, "account2 40%", "the menu bar title itself stays short");
+        assert_eq!(model.title, "Account 2 40%", "the menu bar title itself stays short");
     }
 
     #[test]
     fn says_so_when_nothing_has_room() {
         let all = [account("default", Some(95.0)), account("work", Some(99.0))];
         let model = build(&all, 0, true, 90.0);
-        assert_eq!(model.title, "default 95%");
+        assert_eq!(model.title, "Default 95%");
         assert_eq!(model.icon, Glyph { used: Some(0.95), state: State::Alert });
         assert_eq!(model.note.as_deref(), Some("No account has room right now."));
     }

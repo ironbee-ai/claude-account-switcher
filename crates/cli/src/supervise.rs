@@ -105,6 +105,9 @@ fn target(paths: &Paths, profile: &Profile, request: &Request, limited: &HashMap
     // Read again on every request, so a change made in the menu bar applies
     // to sessions that are already open.
     let config = Config::load(paths).ok()?;
+    // Found again by its folder: the account may have been renamed since
+    // this session started.
+    let profile = &config.by_config_dir(paths, profile.dir.as_deref())?;
     if request.account != profile.name {
         return None;
     }

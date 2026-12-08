@@ -193,19 +193,19 @@
   function remover(a) {
     // The account in ~/.claude is the one cas cannot stop managing.
     if (!a.removable) return null;
-    return el("button", { class: "remove", act: "ask-remove:" + a.name, title: "Remove this account from cas", "aria-label": "Remove " + a.name },
+    return el("button", { class: "remove", act: "ask-remove:" + a.name, title: "Remove this account from cas", "aria-label": "Remove " + a.label },
       el("svg", { viewBox: "0 0 16 16" }, shape("path", { d: "M5.2 5.2 10.8 10.8M10.8 5.2 5.2 10.8" })));
   }
 
   function account(a, threshold) {
     if (confirming === a.name) {
       return el("div", { class: "row confirm" }, tick(false),
-        el("span", { class: "who" }, el("span", { class: "name" }, `Remove ${a.name}?`),
+        el("span", { class: "who" }, el("span", { class: "name" }, `Remove ${a.label}?`),
           el("span", { class: "mail" }, "Its sign-in stays on this Mac.")),
         el("button", { act: "cancel-remove" }, "Cancel"),
         el("button", { class: "danger", act: "remove:" + a.name }, "Remove"));
     }
-    const name = el("span", { class: "name" }, a.name,
+    const name = el("span", { class: "name" }, a.label,
       a.preferred && !a.active && el("span", { class: "aside" }, "  preferred"));
     // A div, not a button: the row holds a button of its own.
     const row = (act, title, ...cells) =>

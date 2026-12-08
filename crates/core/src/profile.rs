@@ -87,10 +87,10 @@ impl Config {
             .unwrap_or(crate::select::DEFAULT_THRESHOLD)
     }
 
-    /// A name for the next account that is not taken yet: account2, account3, …
+    /// A name for the next account that is not taken yet: account1, account2, …
     pub fn free_name(&self) -> String {
         let taken = self.profiles();
-        (2..)
+        (1..)
             .map(|n| format!("account{n}"))
             .find(|name| taken.iter().all(|p| p.name != *name))
             .expect("unbounded range")
@@ -146,6 +146,28 @@ impl Config {
             self.current = None;
         }
         Ok(Profile { name: entry.name, dir: Some(entry.dir) })
+    }
+
+    /// Give an account another name. Its folder, and so its sign-in, stay
+    /// where they are.
+    pub fn rename(&mut self, old: &str, new: &str) -> Result<()> {
+        if old == DEFAULT {
+            bail!("the default account (~/.claude) cannot be renamed");
+        }
+        validate_name(new)?;
+        if self.entries.iter().any(|e| e.name == new) {
+            bail!("account '{new}' already exists");
+        }
+        let entry = self
+            .entries
+            .iter_mut()
+            .find(|e| e.name == old)
+            .with_context(|| format!("no account named '{old}'"))?;
+        entry.name = new.to_owned();
+        if self.current.as_deref() == Some(old) {
+            self.current = Some(new.to_owned());
+        }
+        Ok(())
     }
 
     /// Map the `CLAUDE_CONFIG_DIR` a Claude session runs with back to an account.
@@ -251,10 +273,30 @@ mod tests {
     fn free_name_skips_taken_ones() {
         let paths = Paths::with_home("/home/u");
         let mut config = Config::default();
+        assert_eq!(config.free_name(), "account1");
+        config.add(&paths, "account1").unwrap();
+        config.add(&paths, "work").unwrap();
         assert_eq!(config.free_name(), "account2");
+    }
+
+    #[test]
+    fn renaming_keeps_the_folder_and_the_preference() {
+        let paths = Paths::with_home("/home/u");
+        let mut config = Config::default();
         config.add(&paths, "account2").unwrap();
         config.add(&paths, "work").unwrap();
-        assert_eq!(config.free_name(), "account3");
+        config.current = Some("account2".into());
+
+        config.rename("account2", "account1").unwrap();
+        let renamed = config.find("account1").unwrap();
+        assert_eq!(renamed.dir.as_deref(), Some(Path::new("/home/u/.claude-accounts/account2")));
+        assert_eq!(config.current.as_deref(), Some("account1"));
+        assert!(config.find("account2").is_err());
+
+        assert!(config.rename("account1", "work").is_err(), "the name is taken");
+        assert!(config.rename("default", "main").is_err());
+        assert!(config.rename("work", "default").is_err());
+        assert!(config.rename("nobody", "somebody").is_err());
     }
 
     #[test]

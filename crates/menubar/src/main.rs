@@ -19,7 +19,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use cas_core::select::{self, Candidate};
-use cas_core::{Config, Paths};
+use cas_core::{fmt, Config, Paths};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
@@ -228,11 +228,11 @@ impl App {
                 }
                 let advice = match select::next_after(all, index, threshold) {
                     Some(next) if all[next].has_room(threshold) => {
-                        format!("Sessions continue on {}.", all[next].name)
+                        format!("Sessions continue on {}.", fmt::label(&all[next].name))
                     }
                     _ => "No other account has room.".to_owned(),
                 };
-                notify(&format!("{} is at {:.0}% of its limit. {advice}", account.name, account.used()));
+                notify(&format!("{} is at {:.0}% of its limit. {advice}", fmt::label(&account.name), account.used()));
             }
         }
         self.full = Some(full);

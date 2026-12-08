@@ -33,9 +33,37 @@ pub fn who(name: &str, email: Option<&str>) -> String {
     }
 }
 
+/// How an account's name is written where it is read rather than typed:
+/// `default` is `Default`, `account2` is `Account 2`. A name the user chose
+/// is shown as they wrote it.
+pub fn label(name: &str) -> String {
+    if name == crate::DEFAULT {
+        return "Default".to_owned();
+    }
+    match name.strip_prefix("account") {
+        Some(number) if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) => format!("Account {number}"),
+        _ => name.to_owned(),
+    }
+}
+
 /// Both windows, in the order Claude Code reports them.
 pub fn usage_labels(usage: &Usage) -> Vec<String> {
     let five = usage.five_hour.map(|w| window_label("5h", w));
     let seven = usage.seven_day.map(|w| window_label("7d", w));
     five.into_iter().chain(seven).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbered_accounts_are_spelled_out_and_chosen_names_are_kept() {
+        assert_eq!(label("default"), "Default");
+        assert_eq!(label("account1"), "Account 1");
+        assert_eq!(label("account12"), "Account 12");
+        assert_eq!(label("account"), "account");
+        assert_eq!(label("accounting"), "accounting");
+        assert_eq!(label("work"), "work");
+    }
 }

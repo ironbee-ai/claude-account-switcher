@@ -105,7 +105,7 @@ cargo install --git https://github.com/ironbee-ai/claude-account-switcher cas ca
 
 <br>
 
-Your existing login is the `default` account. `cas add` names the new one (`account2`, `account3`, or a name you pass: `cas add work`) and opens the Claude sign-in page.
+Your existing login is the `default` account. `cas add` names the new one (`account1`, `account2`, or a name you pass: `cas add work`) and opens the Claude sign-in page.
 
 The browser signs in as whichever account is logged in to claude.ai there. If the new account ends up on the same user as an existing one, `cas` says so: log out of claude.ai in the browser and press Enter to sign in again. `cas add --email you@example.com` fills in the address for you.
 
@@ -118,7 +118,7 @@ The browser signs in as whichever account is logged in to claude.ai there. If th
 | You start a session | It opens on the preferred account, or on the next one with room if that is at 90% or more |
 | The account fills up mid-session | When Claude finishes its turn, the session closes and the same conversation reopens on the next account with room |
 | A turn dies of a rate limit | Same move, and `Continue from where you left off.` is sent so the work resumes |
-| You want to move now | Type `!cas next` in Claude's prompt, or `!cas next --to account3` for a specific account |
+| You want to move now | Type `!cas next` in Claude's prompt, or `!cas next --to account2` for a specific account |
 | The session is already closed | `cas next` in the terminal reopens the latest conversation on the next account |
 
 The leading `!` runs the command directly instead of sending it to Claude.
@@ -145,6 +145,7 @@ A move is a restart of Claude on the same conversation, which has a few conseque
 | `cas run --account <name> -- …` | Start on a specific account for one run |
 | `cas list --check` | Also ask Claude Code whether each sign-in is still valid |
 | `cas menubar on\|off` | Start or stop the menu bar app |
+| `cas rename <name> <new-name>` | Give an account another name; it stays signed in |
 | `cas remove <name>` | Stop managing an account; its folder and sign-in stay |
 
 To change the 90% threshold, put `threshold = 80` at the top of `~/.config/cas/profiles.toml`.
@@ -155,7 +156,7 @@ To change the 90% threshold, put `threshold = 80` at the top of `~/.config/cas/p
   <img src="docs/panel.png" width="760" alt="The panel that opens from the menu bar icon, in light and dark: a menu listing each account with the address it is signed in as and two glasses showing its 5-hour and 7-day usage">
 </p>
 
-Click the icon to open the panel. It is a menu: one row per account, with the address it is signed in as and a glass for each limit, filled to how much is used, next to the time it empties again.
+Click the icon to open the panel. It is a menu: one row per account (`default` reads Default, `account1` reads Account 1), with the address it is signed in as and a glass for each limit, filled to how much is used, next to the time it empties again.
 
 - **Check mark:** where `claude` would start right now. Click another account to make it the preferred one.
 - **Red glass:** that limit is over the threshold.
@@ -170,7 +171,7 @@ The panel follows the system's light or dark appearance and accent colour, and c
   <img src="docs/icon-states.svg" width="760" alt="The menu bar icon in each state, on a light and a dark menu bar">
 </p>
 
-The icon itself is a glass that fills as the limit is used. The title next to it names the account a new session would start on and how full it is, for example `account2 12%`.
+The icon itself is a glass that fills as the limit is used. The title next to it names the account a new session would start on and how full it is, for example `Account 1 12%`.
 
 - **Closed rim:** automatic switching is on.
 - **Rim open at the top:** automatic switching is off.

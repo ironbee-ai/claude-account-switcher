@@ -101,6 +101,11 @@ pub fn store(paths: &Paths, account: &str, usage: &Usage) -> io::Result<()> {
     write_atomic(&file(paths, account), &serde_json::to_vec_pretty(usage)?)
 }
 
+/// Carry what is known about an account over to its new name.
+pub fn rename(paths: &Paths, old: &str, new: &str) {
+    let _ = fs::rename(file(paths, old), file(paths, new));
+}
+
 pub fn forget(paths: &Paths, account: &str) {
     let _ = fs::remove_file(file(paths, account));
 }
