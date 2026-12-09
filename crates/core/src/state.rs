@@ -108,6 +108,9 @@ pub fn rename(paths: &Paths, old: &str, new: &str) {
 
 pub fn forget(paths: &Paths, account: &str) {
     let _ = fs::remove_file(file(paths, account));
+    for mark in ["renew", "asked"] {
+        let _ = fs::remove_file(paths.state_dir().join(format!("{account}.{mark}")));
+    }
 }
 
 #[cfg(test)]

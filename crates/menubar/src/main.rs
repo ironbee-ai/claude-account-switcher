@@ -199,7 +199,9 @@ fn keep_accounts_current(paths: Paths) {
                 last = None;
             } else if last.is_none_or(|at| at.elapsed() >= POLL_EVERY) {
                 // Accounts a session reported on within the interval are current already.
-                cas_core::poll::refresh_stale(&paths, &config, now(), POLL_EVERY - POLL_CHECK, Duration::from_secs(10));
+                let failed = cas_core::poll::refresh_stale(&paths, &config, now(), POLL_EVERY - POLL_CHECK, Duration::from_secs(10));
+                // An account nobody opened a session on for hours: Claude Code renews its sign-in.
+                cas_core::poll::renew_expired(&paths, &config, failed, Duration::from_secs(10));
                 last = Some(Instant::now());
             }
             std::thread::sleep(POLL_CHECK);

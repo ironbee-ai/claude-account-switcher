@@ -300,7 +300,11 @@ fn freshen(paths: &Paths, config: &Config, max_age: Duration, patience: Duration
 
 fn report_failures(failures: &[(String, Failure)]) {
     for (account, failure) in failures {
-        println!("{account}: {failure}");
+        match failure {
+            // Claude Code remembers who was signed in, but the sign-in itself is gone.
+            Failure::NoLogin => println!("{account}: no sign-in found in the Keychain. Sign in again with: cas login {account}"),
+            _ => println!("{account}: {failure}"),
+        }
     }
 }
 

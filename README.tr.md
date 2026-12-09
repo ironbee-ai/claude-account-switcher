@@ -93,7 +93,8 @@ Status line yalnız o an oturum açık olan hesabı bildirir. Aynı hesabı baş
 - **Ne yapar:** Kaydı eskimiş hesaplar için Anthropic'in kullanım uç noktasına (`api.anthropic.com/api/oauth/usage`) sorar ve gelen yüzdeleri kaydeder.
 - **Ne zaman:** Menü çubuğu uygulaması 5 dakikada bir; ayrıca `cas` listesi açılırken, `claude` başlarken ve açık oturum başka hesaba geçmeden hemen önce. Başlangıçta en çok 3 saniye bekler, yanıt gelmezse eldeki rakamla devam eder.
 - **Token:** Claude Code'un Keychain'e yazdığı erişim token'ını okur ve yalnız `api.anthropic.com` adresine gönderir. Diske yazmaz, günlüğe yazmaz, yenilemez.
-- **Sınırı:** Token'ın süresi dolmuşsa (bir hesap bu makinede yaklaşık 8 saat hiç kullanılmadıysa) o hesap sorulamaz; `cas` listesi bunu söyler. O hesapla bir oturum açıldığında Claude Code token'ı kendisi yeniler.
+- **Girişin süresi:** Bir giriş yaklaşık 8 saat geçerlidir ve onu yalnız Claude Code yenileyebilir. Bu sürede hiç oturum açılmamış bir hesap için menü çubuğu uygulaması Claude Code'u arka planda birkaç saniyeliğine çalıştırır (`claude --print /usage`; Claude'a hiçbir şey gönderilmez) ve girişi ona yeniletir. Menü çubuğu uygulaması kapalıysa o hesapla bir kez oturum açmanız gerekir.
+- **İstek sınırı:** Anthropic bir hesabın kullanımının kısa sürede yalnızca birkaç kez sorulmasına izin verir; fazlasında hesabı bir saate kadar yanıtsız bırakır. `cas` bir hesabı en çok 3 dakikada bir sorar ve Anthropic'in söylediği süre kadar bekler; beklerken `cas list` bunu yazar.
 - **Belgesiz uç nokta:** Claude Code'un kendi kullanım ekranı da burayı okuyor, ama Anthropic bunu belgelemiyor; biçimi değişirse yoklama sessizce durur ve `cas` yine status line verisiyle çalışır.
 
 Varsayılan olarak kapalıdır.

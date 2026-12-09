@@ -195,7 +195,8 @@ So `cas` asks Anthropic directly, unless you turn that off with `cas poll off`:
 
 Two things to know:
 
-- An account that has not been used on this Mac for about 8 hours has an expired token and cannot be asked about. `cas` tells you which ones. Claude Code renews the token the next time a session runs on that account.
+- A sign-in lasts about 8 hours and only Claude Code can renew it. For an account nobody opened a session on in that time, the menu bar app starts Claude Code in the background for a few seconds (`claude --print /usage`, which sends nothing to Claude) so that it renews the sign-in itself. Without the menu bar app, start a session on the account once.
+- Anthropic allows only a few usage checks per account in a short time and shuts an account out for up to an hour after too many. `cas` asks about an account at most once every 3 minutes and waits as long as Anthropic says; `cas list` tells you when it is waiting.
 - The endpoint is the one Claude Code's own usage view reads, but Anthropic does not document it. If its shape changes, polling stops quietly and `cas` carries on with status line data.
 
 Polling is off by default.
