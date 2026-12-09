@@ -85,11 +85,13 @@ Choosing **Not Now** changes nothing. The panel then keeps a **Finish Setting Up
 
 <br>
 
-To update, upgrade the package. The menu bar app notices and restarts itself as the new version within a few seconds.
+To update, refresh Homebrew and upgrade the package. The menu bar app notices and restarts itself as the new version within a few seconds.
 
 ```bash
-brew upgrade cas
+brew update && brew upgrade cas
 ```
+
+Homebrew looks for new versions only once a day on its own, so without `brew update` a release from today can be missed. `cas --version` shows what is installed.
 
 Without Homebrew, a Rust toolchain (1.92 or newer) builds both programs from source. Run `cas` afterwards, as above.
 

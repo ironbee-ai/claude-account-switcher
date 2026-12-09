@@ -25,7 +25,7 @@ cas
 - `~/.zshrc` dosyasına `alias claude='cas run --'` ekler. Yeni terminalde `claude` yazmak yeterlidir.
 - Menü çubuğu uygulamasını başlatır ve her oturum açılışında açılacak şekilde kaydeder. `cas menubar off` bunu geri alır, `cas menubar on` yeniden açar.
 
-Güncellemek için `brew upgrade cas` yeterlidir; menü çubuğu uygulaması birkaç saniye içinde kendini yeni sürümle yeniden başlatır.
+Güncellemek için `brew update && brew upgrade cas` çalıştırın; menü çubuğu uygulaması birkaç saniye içinde kendini yeni sürümle yeniden başlatır. Homebrew yeni sürümlere kendiliğinden günde yalnızca bir kez baktığı için `brew update` olmadan o gün çıkan sürüm atlanabilir. Kurulu sürümü `cas --version` gösterir.
 
 Homebrew kullanmıyorsanız Rust araç zinciriyle (1.92 ya da yenisi) kaynaktan derleyebilirsiniz; sonrasında yine `cas` çalıştırılır:
 
