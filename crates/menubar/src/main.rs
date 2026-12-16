@@ -13,7 +13,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -75,6 +74,11 @@ fn main() -> Result<()> {
     // below, which would otherwise push it back every time one arrives.
     let mut next_tick = Instant::now() + REFRESH;
     let mut program = Program::running();
+    if program.took_over_a_process() {
+        if let Some(path) = &program.path {
+            start_afresh(path);
+        }
+    }
     event_loop.run(move |event, target, control_flow| {
         match event {
             // The tray item and the panel must be created once the loop is running.
@@ -453,7 +457,24 @@ impl Program {
         Self { path, last_seen: started_as.clone(), started_as }
     }
 
-    /// Replace this process with the newly installed program. Waits until
+    /// Whether this process is older than the program it runs: an earlier
+    /// version replaced itself with this one in place. Versions up to 0.1.7
+    /// restarted that way, and the menu bar item of such a process is blank.
+    fn took_over_a_process(&self) -> bool {
+        let installed = self.started_as.as_ref().and_then(|stamp| fs::metadata(&stamp.target).ok()?.created().ok());
+        let age = Command::new("/bin/ps")
+            .args(["-o", "etime=", "-p", &std::process::id().to_string()])
+            .output()
+            .ok()
+            .and_then(|ps| elapsed(String::from_utf8_lossy(&ps.stdout).trim()));
+        match (installed.and_then(|at| at.elapsed().ok()), age) {
+            // A minute to spare: the two clocks are read at different moments.
+            (Some(since_install), Some(age)) => age > since_install + Duration::from_secs(60),
+            _ => false,
+        }
+    }
+
+    /// Start the newly installed program in place of this one. Waits until
     /// the file looks the same twice in a row, so a copy that is still
     /// being written is never started.
     fn restart_if_replaced(&mut self) {
@@ -462,12 +483,49 @@ impl Program {
         let settled = now.is_some() && now == self.last_seen;
         self.last_seen = now.clone();
         if settled && now != self.started_as {
-            let error = Command::new(path).exec();
-            eprintln!("cas-menubar: could not restart as the new version: {error}");
-            // Do not try again on every tick.
+            // Do not try again on every tick if it does not work.
             self.started_as = now;
+            start_afresh(path);
         }
     }
+}
+
+/// Hand over to a new process running `program`. It has to be a new one:
+/// macOS ties a menu bar item to the process that made it, and a program
+/// that replaces itself in place (`exec`) keeps its slot in the menu bar
+/// but is never drawn in it again.
+fn start_afresh(program: &PathBuf) {
+    use cas_core::paths::LAUNCH_AGENT_LABEL;
+    // Started by launchd, which then also restarts it. launchd names the job
+    // in the environment of what it starts.
+    if std::env::var_os("XPC_SERVICE_NAME").is_some_and(|job| job == LAUNCH_AGENT_LABEL) {
+        let uid = Command::new("/usr/bin/id").arg("-u").output();
+        if let Ok(uid) = uid {
+            let job = format!("gui/{}/{LAUNCH_AGENT_LABEL}", String::from_utf8_lossy(&uid.stdout).trim());
+            // Ends this process as part of restarting the job.
+            let _ = Command::new("/bin/launchctl").args(["kickstart", "-k", &job]).stderr(Stdio::null()).status();
+        }
+        eprintln!("cas-menubar: launchd did not restart the app; staying on the old version");
+        return;
+    }
+    // Started by hand: leave a new one behind and go.
+    match Command::new(program).stdin(Stdio::null()).spawn() {
+        Ok(_) => std::process::exit(0),
+        Err(error) => eprintln!("cas-menubar: could not start the new version: {error}"),
+    }
+}
+
+/// `ps`'s elapsed time, `[[days-]hours:]minutes:seconds`.
+fn elapsed(text: &str) -> Option<Duration> {
+    let (days, clock) = match text.split_once('-') {
+        Some((days, clock)) => (days.parse::<u64>().ok()?, clock),
+        None => (0, text),
+    };
+    let mut seconds = 0;
+    for part in clock.split(':') {
+        seconds = seconds * 60 + part.parse::<u64>().ok()?;
+    }
+    Some(Duration::from_secs(days * 86_400 + seconds))
 }
 
 /// Put a command from the panel's list on the clipboard.
@@ -495,4 +553,19 @@ fn now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn elapsed_time_is_read_as_ps_writes_it() {
+        assert_eq!(elapsed("00:07"), Some(Duration::from_secs(7)));
+        assert_eq!(elapsed("48:12"), Some(Duration::from_secs(48 * 60 + 12)));
+        assert_eq!(elapsed("01:02:03"), Some(Duration::from_secs(3_723)));
+        assert_eq!(elapsed("06-00:48:12"), Some(Duration::from_secs(6 * 86_400 + 48 * 60 + 12)));
+        assert_eq!(elapsed(""), None);
+        assert_eq!(elapsed("soon"), None);
+    }
 }
