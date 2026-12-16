@@ -461,7 +461,12 @@ impl Program {
     /// version replaced itself with this one in place. Versions up to 0.1.7
     /// restarted that way, and the menu bar item of such a process is blank.
     fn took_over_a_process(&self) -> bool {
-        let installed = self.started_as.as_ref().and_then(|stamp| fs::metadata(&stamp.target).ok()?.created().ok());
+        // When the file was put in place, not when it was built: an archive
+        // restores the build's own dates, and only the change time escapes that.
+        let installed = self.started_as.as_ref().and_then(|stamp| {
+            let placed = fs::metadata(&stamp.target).ok()?.ctime();
+            Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(placed).ok()?))
+        });
         let age = Command::new("/bin/ps")
             .args(["-o", "etime=", "-p", &std::process::id().to_string()])
             .output()
