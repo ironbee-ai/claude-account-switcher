@@ -5,6 +5,7 @@
 //! instead would send every teammate to the same account at once.
 
 use crate::paths::Paths;
+use crate::poll::SignIn;
 use crate::profile::{Account, Config};
 use crate::state::{self, Usage};
 
@@ -14,8 +15,11 @@ pub const DEFAULT_THRESHOLD: f64 = 90.0;
 #[derive(Debug, Clone)]
 pub struct Candidate {
     pub name: String,
-    /// Signed in, and not as a sign-in an earlier account already has.
+    /// Sessions can start on it: signed in, with the sign-in still there,
+    /// and not as a sign-in an earlier account already has.
     pub signed_in: bool,
+    /// Why not, for an account Claude Code was signed in to.
+    pub sign_in: SignIn,
     /// The address the account is signed in as, when it is signed in.
     pub email: Option<String>,
     /// The organization the sign-in is for, when another account has the
@@ -72,9 +76,13 @@ impl Candidate {
 
     /// Why the account cannot be used, for one that is not signed in.
     pub fn missing(&self) -> String {
-        match &self.twin {
-            Some(twin) => format!("on the same sign-in as {twin}"),
-            None => "not signed in".to_owned(),
+        match (&self.twin, self.sign_in) {
+            (Some(twin), _) => format!("on the same sign-in as {twin}"),
+            (None, SignIn::LimitsOnly) => "used in the desktop app".to_owned(),
+            // The desktop app runs on the default account and holds its sign-in.
+            (None, SignIn::Gone) if self.name == crate::DEFAULT => "used in the desktop app".to_owned(),
+            (None, SignIn::Gone) => "signed out".to_owned(),
+            (None, SignIn::Usable) => "not signed in".to_owned(),
         }
     }
 
@@ -107,13 +115,22 @@ pub fn candidates(paths: &Paths, config: &Config, now: i64) -> (Vec<Candidate>, 
         .enumerate()
         .map(|(at, profile)| {
             let twin = twin(&accounts, at).map(|earlier| profiles[earlier].name.clone());
+            // Known only from the look at the Keychain that asking for limits takes.
+            let sign_in = match &accounts[at] {
+                Some(_) if config.polls_accounts() => SignIn::of(paths, &profile.name),
+                _ => SignIn::Usable,
+            };
             Candidate {
                 name: profile.name.clone(),
-                signed_in: accounts[at].is_some() && twin.is_none(),
+                signed_in: accounts[at].is_some() && twin.is_none() && sign_in == SignIn::Usable,
+                sign_in,
                 email: accounts[at].as_ref().map(|account| account.email.clone()),
                 organization: organization(&accounts, at),
                 twin,
-                usage: state::load(paths, &profile.name).map(|u| u.at(now)),
+                // A record with both windows run out says nothing about the account.
+                usage: state::load(paths, &profile.name)
+                    .map(|u| u.at(now))
+                    .filter(|u| u.five_hour.is_some() || u.seven_day.is_some()),
             }
         })
         .collect();
@@ -184,6 +201,7 @@ mod tests {
         Candidate {
             name: name.into(),
             signed_in: true,
+            sign_in: SignIn::Usable,
             email: None,
             organization: None,
             twin: None,

@@ -210,11 +210,25 @@
     // A div, not a button: the row holds a button of its own.
     const row = (act, title, ...cells) =>
       el("div", { class: "row account", act, title, role: "button", tabindex: "0" }, ...cells, remover(a));
+    if (a.limits_only) {
+      // Used in the Claude desktop app, which keeps the sign-in to itself:
+      // the limits are worth showing, but no session can start here.
+      return row(null, "Used in the Claude desktop app. Its limits are shown here; terminal sessions start on another account.",
+        tick(false), el("span", { class: "who" }, el("span", { class: "name" }, a.label, el("span", { class: "aside" }, "  limits only")),
+          el("span", { class: "mail" }, a.organization || a.email || "\u00a0")),
+        limit(a.five, threshold), limit(a.seven, threshold));
+    }
     if (!a.signed_in) {
-      // Signed in, but as a sign-in another row already has: one limit, twice.
-      return row("login:" + a.name, a.twin ? "Sign in as another account" : "Sign in to this account",
-        tick(false), el("span", { class: "who" }, name, el("span", { class: "mail" }, a.twin ? "Same as " + a.twin : "Not signed in")),
-        el("span", { class: "aside", style: "grid-column: 3 / span 2" }, a.twin ? "Sign In Again…" : "Sign In…"));
+      // A twin is signed in, but as a sign-in another row already has: one limit, twice.
+      const [title, state, action] =
+        a.twin ? ["Sign in as another account", "Same as " + a.twin, "Sign In Again…"]
+        // The desktop app holds this account's sign-in; one more, kept apart, reads its limits.
+        : a.desktop ? ["Sign in once more so that its limits can be read", "Desktop app only", "Read Limits…"]
+        : a.signed_out ? ["Its sign-in is gone. Sign in again", "Signed out", "Sign In Again…"]
+        : ["Sign in to this account", "Not signed in", "Sign In…"];
+      return row("login:" + a.name, title,
+        tick(false), el("span", { class: "who" }, name, el("span", { class: "mail" }, state)),
+        el("span", { class: "aside", style: "grid-column: 3 / span 2" }, action));
     }
     return row("use:" + a.name, a.active ? "New sessions start here" : "Start new sessions here",
       tick(a.active), el("span", { class: "who" }, name, el("span", { class: "mail", title: a.organization && a.email }, a.organization || a.email || "\u00a0")),

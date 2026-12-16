@@ -80,33 +80,151 @@ pub fn keychain_service(config_dir: Option<&Path>) -> String {
     }
 }
 
-/// The access token out of a Keychain entry's JSON, if it is still valid at `now`.
-fn access_token(entry: &str, now: i64) -> Result<String, Failure> {
-    let json: Value = serde_json::from_str(entry).map_err(|_| Failure::NoLogin)?;
-    let oauth = json.get("claudeAiOauth").ok_or(Failure::NoLogin)?;
-    // Claude Code leaves the entry behind with the token blanked when the
-    // account is signed out, or signed in through another app.
-    let token = oauth.get("accessToken").and_then(Value::as_str).filter(|token| !token.is_empty()).ok_or(Failure::NoLogin)?;
-    // Milliseconds since the epoch. A missing expiry is left to the server to judge.
-    let expires = oauth.get("expiresAt").and_then(Value::as_f64).map(|ms| (ms / 1000.0) as i64);
-    match expires {
-        Some(at) if at <= now => Err(Failure::Expired),
-        _ => Ok(token.to_owned()),
+/// What the Keychain holds for one config folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stored {
+    /// A token that is valid at the moment.
+    Token(String),
+    /// A sign-in whose token has run out. Claude Code can renew it.
+    Expired,
+    /// The entry is there with the sign-in taken out of it: the account was
+    /// signed out, or its sign-in is held by the Claude desktop app, which
+    /// does that to the entry of the folder it runs sessions in.
+    Blank,
+    /// No entry, or one that could not be read just now.
+    Absent,
+}
+
+impl Stored {
+    /// Read a Keychain entry's JSON as it stands at `now`.
+    fn of(entry: &str, now: i64) -> Self {
+        let Ok(json) = serde_json::from_str::<Value>(entry) else { return Self::Absent };
+        let Some(oauth) = json.get("claudeAiOauth") else { return Self::Absent };
+        match oauth.get("accessToken").and_then(Value::as_str) {
+            None => Self::Absent,
+            Some("") => Self::Blank,
+            Some(token) => {
+                // Milliseconds since the epoch. A missing expiry is left to the server to judge.
+                let expires = oauth.get("expiresAt").and_then(Value::as_f64).map(|ms| (ms / 1000.0) as i64);
+                match expires {
+                    Some(at) if at <= now => Self::Expired,
+                    _ => Self::Token(token.to_owned()),
+                }
+            }
+        }
+    }
+
+    fn in_folder(config_dir: Option<&Path>, now: i64) -> Self {
+        read_keychain(&keychain_service(config_dir)).map_or(Self::Absent, |entry| Self::of(&entry, now))
+    }
+
+    fn signed_in(&self) -> bool {
+        matches!(self, Self::Token(_) | Self::Expired)
     }
 }
 
-fn read_keychain(service: &str) -> Result<String, Failure> {
+fn read_keychain(service: &str) -> Option<String> {
     // The same tool Claude Code stores the entry with, so macOS does not ask
     // the user to approve the read.
     let output = Command::new("/usr/bin/security")
         .args(["find-generic-password", "-s", service, "-w"])
         .stderr(Stdio::null())
         .output()
-        .map_err(|_| Failure::NoLogin)?;
-    if !output.status.success() {
-        return Err(Failure::NoLogin);
+        .ok()?;
+    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// What an account's stored sign-in is good for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SignIn {
+    /// Sessions can start on it. Also the answer while nothing is known.
+    #[default]
+    Usable,
+    /// Its own sign-in is gone, and the one kept apart reads its limits.
+    LimitsOnly,
+    /// Its sign-in is gone: the account has to be signed in again.
+    Gone,
+}
+
+impl SignIn {
+    const FILE: &'static str = "sign-in";
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Usable => "usable",
+            Self::LimitsOnly => "limits-only",
+            Self::Gone => "gone",
+        }
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+
+    /// What the last look at the Keychain found for `account`.
+    pub fn of(paths: &Paths, account: &str) -> Self {
+        let noted = fs::read_to_string(paths.state_dir().join(format!("{account}.{}", Self::FILE))).unwrap_or_default();
+        [Self::LimitsOnly, Self::Gone].into_iter().find(|state| state.word() == noted.trim()).unwrap_or_default()
+    }
+
+    fn note(self, paths: &Paths, account: &str) {
+        if Self::of(paths, account) != self {
+            let _ = crate::paths::write_atomic(&paths.state_dir().join(format!("{account}.{}", Self::FILE)), self.word().as_bytes());
+        }
+    }
+}
+
+/// Whether the account's own sign-in has been taken out of the Keychain
+/// while the entry stayed. Signing in to the same folder again would only
+/// last until the desktop app clears it the next time.
+pub fn sign_in_is_cleared(profile: &Profile) -> bool {
+    Stored::in_folder(profile.dir.as_deref(), unix_now()) == Stored::Blank
+}
+
+/// The sign-ins that can answer for an account: its own, and for the default
+/// account the one kept apart, as long as that is for the same user.
+struct SignIns {
+    own: Stored,
+    apart: Option<(PathBuf, Stored)>,
+}
+
+impl SignIns {
+    fn of(paths: &Paths, profile: &Profile, now: i64) -> Self {
+        let own = Stored::in_folder(profile.dir.as_deref(), now);
+        let same_user = || match (profile.account(paths), profile.watcher(paths)) {
+            (Some(account), Some(watcher)) => watcher.same_as(&account),
+            _ => false,
+        };
+        let apart = profile
+            .watch_dir(paths)
+            .filter(|_| same_user())
+            .map(|dir| (dir.clone(), Stored::in_folder(Some(&dir), now)));
+        Self { own, apart }
+    }
+
+    fn state(&self) -> SignIn {
+        match (&self.own, &self.apart) {
+            (Stored::Blank, Some((_, apart))) if apart.signed_in() => SignIn::LimitsOnly,
+            (Stored::Blank, _) => SignIn::Gone,
+            _ => SignIn::Usable,
+        }
+    }
+
+    fn token(&self) -> Result<String, Failure> {
+        let all = || std::iter::once(&self.own).chain(self.apart.iter().map(|(_, stored)| stored));
+        if let Some(token) = all().find_map(|stored| match stored {
+            Stored::Token(token) => Some(token.clone()),
+            _ => None,
+        }) {
+            return Ok(token);
+        }
+        Err(if all().any(|stored| *stored == Stored::Expired) { Failure::Expired } else { Failure::NoLogin })
+    }
+
+    /// The config folder Claude Code should renew a sign-in in, if any has
+    /// run out. The outer `None` means there is nothing to renew.
+    fn to_renew(&self, profile: &Profile) -> Option<Option<PathBuf>> {
+        if self.own == Stored::Expired {
+            return Some(profile.dir.clone());
+        }
+        self.apart.as_ref().filter(|(_, stored)| *stored == Stored::Expired).map(|(dir, _)| Some(dir.clone()))
+    }
 }
 
 /// How long to stay away after a "too many requests" that does not say.
@@ -182,8 +300,9 @@ fn parse_usage(body: &str, now: i64) -> Option<Usage> {
 
 /// Ask Anthropic for one account's usage and record it.
 pub fn refresh(paths: &Paths, profile: &Profile, now: i64, timeout: Duration) -> Result<Usage, Failure> {
-    let entry = read_keychain(&keychain_service(profile.dir.as_deref()))?;
-    let token = access_token(&entry, now)?;
+    let sign_ins = SignIns::of(paths, profile, now);
+    sign_ins.state().note(paths, &profile.name);
+    let token = sign_ins.token()?;
     let asked = Asked::load(paths, &profile.name);
     if now < asked.not_before {
         return Err(Failure::Limited(asked.not_before));
@@ -280,10 +399,11 @@ pub fn refresh_stale(
 }
 
 /// How long Claude Code gets to renew one sign-in. It starts up in full to
-/// do it, which takes a while on a machine with a long history.
-const RENEW_PATIENCE: Duration = Duration::from_secs(90);
+/// do it, which takes a while on a machine with a long history. Generous on
+/// purpose: stopping it halfway through a renewal could cost the sign-in.
+const RENEW_PATIENCE: Duration = Duration::from_secs(5 * 60);
 /// How long to leave an account alone after asking Claude Code to renew it.
-const RENEW_EVERY: Duration = Duration::from_secs(30 * 60);
+const RENEW_EVERY: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// For the accounts in `failures` whose sign-in has run out: have Claude
 /// Code renew it, then ask Anthropic again. Returns what still fails.
@@ -297,22 +417,39 @@ pub fn renew_expired(
     timeout: Duration,
 ) -> Vec<(String, Failure)> {
     let expired = failures.iter().any(|(_, failure)| *failure == Failure::Expired);
-    let Some(claude) = expired.then(claude_program).flatten() else {
+    // A renewal that cannot reach Anthropic, or loses the connection on the
+    // way, is worse than none: leave it for a moment when the network is up.
+    let offline = failures.iter().any(|(_, failure)| *failure == Failure::Unreachable) || !online();
+    let Some(claude) = (expired && !offline).then(claude_program).flatten() else {
         return failures;
     };
     failures
         .into_iter()
         .filter_map(|(name, failure)| {
-            let profile = config.profiles().into_iter().find(|profile| profile.name == name);
-            match (profile, &failure) {
-                (Some(profile), Failure::Expired) if renewal_is_due(paths, &name, SystemTime::now()) => {
-                    renew(&claude, &profile);
+            let profile = config.profiles().into_iter().find(|profile| profile.name == name)?;
+            if failure != Failure::Expired {
+                return Some((name, failure));
+            }
+            let folder = SignIns::of(paths, &profile, unix_now()).to_renew(&profile);
+            match folder {
+                Some(folder) if renewal_is_due(paths, &name, SystemTime::now()) => {
+                    renew(&claude, folder.as_deref());
                     refresh(paths, &profile, unix_now(), timeout).err().map(|failure| (name, failure))
                 }
                 _ => Some((name, failure)),
             }
         })
         .collect()
+}
+
+/// Whether Anthropic answers at all right now.
+fn online() -> bool {
+    Command::new("/usr/bin/curl")
+        .args(["--silent", "--head", "--max-time", "5", "--output", "/dev/null", "https://api.anthropic.com"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// Whether to ask Claude Code about this account now, noting that it was
@@ -331,11 +468,11 @@ fn renewal_is_due(paths: &Paths, account: &str, at: SystemTime) -> bool {
     true
 }
 
-/// Start Claude Code on the account for a moment. Its usage view needs a
+/// Start Claude Code on a config folder for a moment. Its usage view needs a
 /// valid sign-in, so Claude Code renews the token and stores it the way it
 /// always does; cas neither sees the refresh token used nor writes anything.
 /// The command is answered by Claude Code itself: no message goes to Claude.
-fn renew(claude: &Path, profile: &Profile) {
+fn renew(claude: &Path, config_dir: Option<&Path>) {
     let mut command = Command::new(claude);
     command
         .args(["--print", "/usage", "--no-session-persistence"])
@@ -351,7 +488,7 @@ fn renew(claude: &Path, profile: &Profile) {
             command.env_remove(&key);
         }
     }
-    if let Some(dir) = &profile.dir {
+    if let Some(dir) = config_dir {
         command.env("CLAUDE_CONFIG_DIR", dir);
     }
     if let Ok(child) = command.spawn() {
@@ -440,18 +577,62 @@ mod tests {
         let entry = |expires_ms: i64| {
             format!(r#"{{"claudeAiOauth":{{"accessToken":"tok","refreshToken":"r","expiresAt":{expires_ms}}}}}"#)
         };
-        assert_eq!(access_token(&entry(2_000_000), 1_000).as_deref(), Ok("tok"));
-        assert_eq!(access_token(&entry(1_000_000), 1_000), Err(Failure::Expired));
-        assert_eq!(access_token(&entry(999_000), 1_000), Err(Failure::Expired));
-        assert_eq!(access_token(r#"{"claudeAiOauth":{"accessToken":"tok"}}"#, 1_000).as_deref(), Ok("tok"));
+        assert_eq!(Stored::of(&entry(2_000_000), 1_000), Stored::Token("tok".into()));
+        assert_eq!(Stored::of(&entry(1_000_000), 1_000), Stored::Expired);
+        assert_eq!(Stored::of(&entry(999_000), 1_000), Stored::Expired);
+        assert_eq!(Stored::of(r#"{"claudeAiOauth":{"accessToken":"tok"}}"#, 1_000), Stored::Token("tok".into()));
     }
 
     #[test]
     fn an_entry_without_a_login_is_not_a_login() {
-        let blanked = r#"{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}"#;
-        for entry in ["", "not json", "{}", r#"{"mcpOAuth":{}}"#, r#"{"claudeAiOauth":{}}"#, blanked] {
-            assert_eq!(access_token(entry, 0), Err(Failure::NoLogin), "{entry:?}");
+        for entry in ["", "not json", "{}", r#"{"mcpOAuth":{}}"#, r#"{"claudeAiOauth":{}}"#] {
+            assert_eq!(Stored::of(entry, 0), Stored::Absent, "{entry:?}");
         }
+        // What is left of an entry whose sign-in was taken out of it.
+        let blanked = r#"{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"scopes":["user:profile"]}}"#;
+        assert_eq!(Stored::of(blanked, 0), Stored::Blank);
+    }
+
+    #[test]
+    fn a_sign_in_kept_apart_answers_for_an_account_whose_own_is_gone() {
+        let token = |text: &str| Stored::Token(text.into());
+        let apart = |stored: Stored| Some((PathBuf::from("/watch"), stored));
+        let default = Profile { name: "default".into(), dir: None };
+
+        let healthy = SignIns { own: token("own"), apart: apart(token("apart")) };
+        assert_eq!((healthy.state(), healthy.token().as_deref()), (SignIn::Usable, Ok("own")));
+
+        let desktop = SignIns { own: Stored::Blank, apart: apart(token("apart")) };
+        assert_eq!((desktop.state(), desktop.token().as_deref()), (SignIn::LimitsOnly, Ok("apart")));
+
+        let stale = SignIns { own: Stored::Blank, apart: apart(Stored::Expired) };
+        assert_eq!((stale.state(), stale.token()), (SignIn::LimitsOnly, Err(Failure::Expired)));
+        assert_eq!(stale.to_renew(&default), Some(Some(PathBuf::from("/watch"))));
+
+        let gone = SignIns { own: Stored::Blank, apart: None };
+        assert_eq!((gone.state(), gone.token()), (SignIn::Gone, Err(Failure::NoLogin)));
+        assert_eq!(gone.to_renew(&default), None);
+
+        // A Keychain that could not be read is not a sign-in that is gone.
+        let unread = SignIns { own: Stored::Absent, apart: None };
+        assert_eq!((unread.state(), unread.token()), (SignIn::Usable, Err(Failure::NoLogin)));
+
+        let expired = SignIns { own: Stored::Expired, apart: None };
+        assert_eq!(expired.to_renew(&default), Some(None), "renewed in its own folder");
+    }
+
+    #[test]
+    fn what_the_keychain_held_is_remembered_between_looks() {
+        let home = std::env::temp_dir().join(format!("cas-sign-in-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let paths = Paths::with_home(&home);
+        assert_eq!(SignIn::of(&paths, "work"), SignIn::Usable, "nothing known yet");
+        SignIn::Gone.note(&paths, "work");
+        assert_eq!(SignIn::of(&paths, "work"), SignIn::Gone);
+        SignIn::LimitsOnly.note(&paths, "work");
+        assert_eq!(SignIn::of(&paths, "work"), SignIn::LimitsOnly);
+        SignIn::Usable.note(&paths, "work");
+        assert_eq!(SignIn::of(&paths, "work"), SignIn::Usable);
     }
 
     #[test]

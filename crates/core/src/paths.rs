@@ -37,6 +37,13 @@ impl Paths {
         self.cas_dir().join("state")
     }
 
+    /// A Claude Code config folder holding a second sign-in for the default
+    /// account, used only to read its limits. The Claude desktop app runs its
+    /// sessions in `~/.claude` and clears the terminal sign-in stored for it.
+    pub fn watch_dir(&self) -> PathBuf {
+        self.cas_dir().join("watch")
+    }
+
     /// Requests from hooks to the `cas run` supervising their session.
     pub fn run_dir(&self) -> PathBuf {
         self.cas_dir().join("run")

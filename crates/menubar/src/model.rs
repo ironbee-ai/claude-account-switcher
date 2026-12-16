@@ -3,6 +3,7 @@
 //! receives it as JSON.
 
 use cas_core::fmt;
+use cas_core::poll::SignIn;
 use cas_core::select::{self, Candidate, Reason};
 use cas_core::state::Window;
 use serde::Serialize;
@@ -61,6 +62,13 @@ pub struct Row {
     pub signed_in: bool,
     /// The account this one repeats the sign-in of, as the panel writes it.
     pub twin: Option<String>,
+    /// Its limits are read, but no session can start on it: the Claude
+    /// desktop app holds the sign-in of the folder.
+    pub limits_only: bool,
+    /// Claude Code was signed in here and the sign-in is gone.
+    pub signed_out: bool,
+    /// Gone because the desktop app holds it: a sign-in apart reads the limits.
+    pub desktop: bool,
     pub preferred: bool,
     /// A new session would start on this account.
     pub active: bool,
@@ -100,6 +108,9 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
             organization: candidate.organization.clone(),
             signed_in: candidate.signed_in,
             twin: candidate.twin.as_deref().map(fmt::label),
+            limits_only: candidate.twin.is_none() && candidate.sign_in == SignIn::LimitsOnly,
+            signed_out: candidate.twin.is_none() && candidate.sign_in == SignIn::Gone,
+            desktop: candidate.name == cas_core::DEFAULT && candidate.sign_in != SignIn::Usable,
             preferred: index == preferred,
             active: index == active && candidate.signed_in,
             removable: candidate.name != cas_core::DEFAULT,
@@ -118,8 +129,11 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
                 format!("at {:.0}%", wanted.used())
             } else if wanted.twin.is_some() {
                 "a repeat of another account".into()
-            } else {
+            } else if wanted.sign_in == SignIn::Usable {
                 "signed out".into()
+            } else {
+                // "used in the desktop app", or "signed out"
+                wanted.missing()
             },
             fmt::label(&all[active].name),
         )),
@@ -169,6 +183,7 @@ mod tests {
         Candidate {
             name: name.into(),
             signed_in: true,
+            sign_in: cas_core::poll::SignIn::Usable,
             email: None,
             organization: None,
             twin: None,
@@ -207,6 +222,21 @@ mod tests {
     }
 
     #[test]
+    fn an_account_held_by_the_desktop_app_shows_its_limits_and_starts_no_session() {
+        let desktop = Candidate { signed_in: false, sign_in: SignIn::LimitsOnly, ..account("default", Some(40.0)) };
+        let lost = Candidate { signed_in: false, sign_in: SignIn::Gone, ..account("account2", None) };
+        let model = build(&[desktop, account("account1", Some(10.0)), lost], 0, true, 90.0);
+
+        let first = &model.accounts[0];
+        assert!(first.limits_only && first.desktop && !first.active && !first.signed_out);
+        assert_eq!(first.used, Some(40.0), "its limits are still shown");
+        assert!(model.accounts[1].active);
+        assert_eq!(model.title, "Account 1 10%");
+        assert_eq!(model.note.as_deref(), Some("Default is used in the desktop app, so new sessions start on Account 1."));
+        assert!(model.accounts[2].signed_out && !model.accounts[2].desktop);
+    }
+
+    #[test]
     fn rows_carry_what_is_known_about_each_account() {
         let signed_out = Candidate { signed_in: false, ..account("later", None) };
         let work = Candidate { email: Some("you@work.example".into()), ..account("account2", Some(40.0)) };
@@ -214,6 +244,7 @@ mod tests {
         let model = build(&[work, account("fresh", None), signed_out, repeat], 0, true, 90.0);
         assert_eq!(model.accounts[3].twin.as_deref(), Some("Account 2"));
         assert_eq!(model.accounts[2].twin, None);
+        assert!(model.accounts.iter().all(|row| !row.limits_only && !row.signed_out && !row.desktop));
 
         let first = &model.accounts[0];
         assert_eq!(first.email.as_deref(), Some("you@work.example"));

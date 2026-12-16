@@ -14,7 +14,7 @@ use cas_core::switch;
 use cas_core::state::{self, Usage, Window};
 use cas_core::fmt::{self, percent};
 use cas_core::paths::LAUNCH_AGENT_LABEL;
-use cas_core::poll::{self, Failure};
+use cas_core::poll::{self, Failure, SignIn};
 use cas_core::profile::Account;
 use cas_core::{links, trust, Config, Paths, Profile};
 use clap::{Parser, Subcommand};
@@ -188,6 +188,9 @@ fn add(paths: &Paths, name: Option<String>, no_login: bool, email: Option<&str>)
 /// another organization is a different sign-in with a limit of its own.
 fn login(paths: &Paths, profile: &Profile, email: Option<&str>) -> Result<()> {
     let name = &profile.name;
+    if let Some(folder) = profile.watch_dir(paths).filter(|_| poll::sign_in_is_cleared(profile)) {
+        return login_for_limits(paths, profile, &folder, email);
+    }
     loop {
         println!("Opening the Claude sign-in page for '{name}'…");
         let mut command = claude(profile);
@@ -233,6 +236,59 @@ fn login(paths: &Paths, profile: &Profile, email: Option<&str>) -> Result<()> {
         println!("They would share one limit, so '{name}' is not used until it is signed in as another account.");
         println!("The browser reused the claude.ai login it already had. For a second organization on the");
         println!("same address, choose that organization on the sign-in page.");
+        if !std::io::stdin().is_terminal() {
+            println!("Log out of claude.ai in the browser, then run: cas login {name}");
+            return Ok(());
+        }
+        println!("Log out of claude.ai in the browser, then press Enter to sign in again.");
+        let mut line = String::new();
+        if std::io::stdin().lock().read_line(&mut line)? == 0 {
+            return Ok(());
+        }
+    }
+}
+
+/// Sign the default account in a second time, in a folder of its own, for
+/// reading its limits. The Claude desktop app runs its sessions in
+/// `~/.claude` and holds that sign-in itself: the copy a terminal would use
+/// is cleared from the Keychain, so signing in there again does not last.
+fn login_for_limits(paths: &Paths, profile: &Profile, folder: &std::path::Path, email: Option<&str>) -> Result<()> {
+    let name = &profile.name;
+    let wanted = profile.account(paths);
+    std::fs::create_dir_all(folder).with_context(|| format!("cannot create {}", folder.display()))?;
+
+    println!("The Claude desktop app holds the sign-in of '{name}' and clears the copy the terminal would use.");
+    println!("So this sign-in is kept apart from it and used only to read the account's limits;");
+    println!("sessions in the terminal start on your other accounts.");
+    if let Some(wanted) = &wanted {
+        println!("Sign in as {}, the account the desktop app is on.", wanted.email);
+    }
+    let email = email.map(str::to_owned).or_else(|| wanted.as_ref().map(|account| account.email.clone()));
+    loop {
+        println!("Opening the Claude sign-in page…");
+        let mut command = Command::new("claude");
+        command.env("CLAUDE_CONFIG_DIR", folder).args(["auth", "login"]);
+        if let Some(email) = &email {
+            command.args(["--email", email]);
+        }
+        let status = command
+            .status()
+            .context("could not run `claude`; is Claude Code installed and on PATH?")?;
+        if !status.success() {
+            bail!("sign-in did not finish; retry with `cas login {name}`");
+        }
+        let Some(signed_in) = profile.watcher(paths) else {
+            bail!("sign-in did not finish; retry with `cas login {name}`");
+        };
+        if wanted.as_ref().is_none_or(|wanted| wanted.same_as(&signed_in)) {
+            match poll::refresh(paths, profile, now(), LIST_PATIENCE) {
+                Ok(_) => println!("The limits of '{name}' ({}) are read from now on.", signed_in.email),
+                Err(failure) => println!("Signed in as {}. Its limits could not be read yet: {failure}", signed_in.email),
+            }
+            return Ok(());
+        }
+        println!();
+        println!("That signed in as {}, which is not the account '{name}' is on.", signed_in.email);
         if !std::io::stdin().is_terminal() {
             println!("Log out of claude.ai in the browser, then run: cas login {name}");
             return Ok(());
@@ -302,7 +358,10 @@ fn report_failures(failures: &[(String, Failure)]) {
     for (account, failure) in failures {
         match failure {
             // Claude Code remembers who was signed in, but the sign-in itself is gone.
-            Failure::NoLogin => println!("{account}: no sign-in found in the Keychain. Sign in again with: cas login {account}"),
+            Failure::NoLogin if account == cas_core::DEFAULT => {
+                println!("{account}: the Claude desktop app holds its sign-in. To read its limits: cas login {account}")
+            }
+            Failure::NoLogin => println!("{account}: its sign-in is gone from the Keychain. Sign in again with: cas login {account}"),
             _ => println!("{account}: {failure}"),
         }
     }
@@ -737,6 +796,7 @@ fn hook(paths: &Paths) -> Result<()> {
     let own = Candidate {
         name: profile.name.clone(),
         signed_in: true,
+        sign_in: SignIn::Usable,
         email: None,
         organization: None,
         twin: None,
@@ -755,6 +815,7 @@ fn near_limit_hint(paths: &Paths, config: &Config, profile: &Profile, now: i64) 
     let own = Candidate {
         name: profile.name.clone(),
         signed_in: true,
+        sign_in: SignIn::Usable,
         email: None,
         organization: None,
         twin: None,
@@ -810,10 +871,13 @@ fn list(paths: &Paths, check: bool) -> Result<()> {
         let mut row = vec![
             if profile == current { "*".to_owned() } else { String::new() },
             profile.name.clone(),
-            match (candidate.signed_in_as(), candidate.twin) {
-                (Some(email), Some(twin)) => format!("{email} (same sign-in as {twin})"),
-                (Some(email), None) => email,
-                (None, _) => "(not signed in)".into(),
+            match (candidate.signed_in_as(), candidate.twin, candidate.sign_in) {
+                (Some(email), Some(twin), _) => format!("{email} (same sign-in as {twin})"),
+                (Some(email), None, SignIn::LimitsOnly) => format!("{email} (desktop app, limits only)"),
+                (Some(email), None, SignIn::Gone) if profile.is_default() => format!("{email} (desktop app, limits not read)"),
+                (Some(email), None, SignIn::Gone) => format!("{email} (signed out)"),
+                (Some(email), None, SignIn::Usable) => email,
+                (None, ..) => "(not signed in)".into(),
             },
             account.and_then(|a| a.plan).unwrap_or_else(dash),
             five,
@@ -946,6 +1010,7 @@ mod tests {
         Candidate {
             name: name.into(),
             signed_in,
+            sign_in: SignIn::Usable,
             email: None,
             organization: None,
             twin: None,

@@ -225,7 +225,25 @@ impl Profile {
 
     /// Who is signed in, or `None` when nobody has logged in to this account yet.
     pub fn account(&self, paths: &Paths) -> Option<Account> {
-        let text = fs::read_to_string(self.claude_json(paths)).ok()?;
+        Account::recorded_in(&self.claude_json(paths))
+    }
+
+    /// The folder of the sign-in kept apart for reading this account's
+    /// limits. Only the default account has one.
+    pub fn watch_dir(&self, paths: &Paths) -> Option<PathBuf> {
+        self.is_default().then(|| paths.watch_dir())
+    }
+
+    /// Who that sign-in is for, when there is one.
+    pub fn watcher(&self, paths: &Paths) -> Option<Account> {
+        Account::recorded_in(&self.watch_dir(paths)?.join(".claude.json"))
+    }
+}
+
+impl Account {
+    /// What a Claude Code `.claude.json` says about who is signed in.
+    fn recorded_in(file: &Path) -> Option<Self> {
+        let text = fs::read_to_string(file).ok()?;
         let json: serde_json::Value = serde_json::from_str(&text).ok()?;
         let oauth = json.get("oauthAccount")?;
         let field = |key: &str| oauth.get(key).and_then(|v| v.as_str()).map(str::to_owned);

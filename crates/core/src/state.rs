@@ -29,6 +29,9 @@ pub struct Usage {
     pub updated_at: i64,
 }
 
+/// How long "nothing used, no window running" is believed without a newer reading.
+const IDLE_TRUSTED_FOR: i64 = 60 * 60;
+
 impl Window {
     fn parse(value: &Value) -> Option<Self> {
         Some(Self {
@@ -37,11 +40,15 @@ impl Window {
         })
     }
 
-    /// A window whose reset time has passed is empty again, whatever it last said.
-    fn at(self, now: i64) -> Self {
+    /// A window whose reset time has passed says nothing any more: it was
+    /// emptied then, and what has been used since is not known here. Nor
+    /// does one that was not running when last seen, once that is a while
+    /// ago: it may have started since.
+    fn at(self, now: i64, seen: i64) -> Option<Self> {
         match self.resets_at {
-            Some(reset) if reset <= now => Self { used_percentage: 0.0, resets_at: None },
-            _ => self,
+            Some(reset) if reset <= now => None,
+            None if now - seen > IDLE_TRUSTED_FOR => None,
+            _ => Some(self),
         }
     }
 }
@@ -50,8 +57,8 @@ impl Usage {
     /// The stored numbers as they stand at `now`.
     pub fn at(&self, now: i64) -> Self {
         Self {
-            five_hour: self.five_hour.map(|w| w.at(now)),
-            seven_day: self.seven_day.map(|w| w.at(now)),
+            five_hour: self.five_hour.and_then(|w| w.at(now, self.updated_at)),
+            seven_day: self.seven_day.and_then(|w| w.at(now, self.updated_at)),
             updated_at: self.updated_at,
         }
     }
@@ -108,7 +115,7 @@ pub fn rename(paths: &Paths, old: &str, new: &str) {
 
 pub fn forget(paths: &Paths, account: &str) {
     let _ = fs::remove_file(file(paths, account));
-    for mark in ["renew", "asked"] {
+    for mark in ["renew", "asked", "sign-in"] {
         let _ = fs::remove_file(paths.state_dir().join(format!("{account}.{mark}")));
     }
 }
@@ -149,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn window_empties_once_its_reset_passes() {
+    fn a_window_says_nothing_once_its_reset_has_passed() {
         let usage = Usage {
             five_hour: Some(Window { used_percentage: 95.0, resets_at: Some(2000) }),
             seven_day: Some(Window { used_percentage: 60.0, resets_at: Some(9000) }),
@@ -157,8 +164,12 @@ mod tests {
         };
         assert_eq!(usage.at(1999).five_hour.unwrap().used_percentage, 95.0);
         let later = usage.at(2000);
-        assert_eq!(later.five_hour, Some(Window { used_percentage: 0.0, resets_at: None }));
+        assert_eq!(later.five_hour, None, "emptied then, and unknown since");
         assert_eq!(later.seven_day.unwrap().used_percentage, 60.0);
+
+        let idle = Usage { five_hour: Some(Window { used_percentage: 0.0, resets_at: None }), seven_day: None, updated_at: 1000 };
+        assert!(idle.at(1000 + IDLE_TRUSTED_FOR).five_hour.is_some());
+        assert_eq!(idle.at(1001 + IDLE_TRUSTED_FOR).five_hour, None, "it may have started since");
     }
 
     #[test]

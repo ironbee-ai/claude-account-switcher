@@ -197,6 +197,14 @@ Two things to know:
 
 - A sign-in lasts about 8 hours and only Claude Code can renew it. For an account nobody opened a session on in that time, the menu bar app starts Claude Code in the background for a few seconds (`claude --print /usage`, which sends nothing to Claude) so that it renews the sign-in itself. Without the menu bar app, start a session on the account once.
 - Anthropic allows only a few usage checks per account in a short time and shuts an account out for up to an hour after too many. `cas` asks about an account at most once every 3 minutes and waits as long as Anthropic says; `cas list` tells you when it is waiting.
+
+### The account the Claude desktop app uses
+
+The desktop app runs its Code sessions on the default account (`~/.claude`) and holds that sign-in itself: the copy a terminal would use is cleared from the Keychain. `cas` then cannot read the account's limits, and a terminal session cannot start on it.
+
+- The panel shows the row as `Desktop app only` with **Read Limits…**. Clicking it, or `cas login default`, signs the same account in once more, in a folder of its own (`~/.config/cas/watch`) that the desktop app does not touch.
+- From then on the row shows the account's limits, including what the desktop app uses, marked `limits only`. Terminal sessions start on your other accounts.
+- A reading that has gone out of date is shown as `–`, never as 0%. An account whose sign-in is gone says `Signed out`.
 - The endpoint is the one Claude Code's own usage view reads, but Anthropic does not document it. If its shape changes, polling stops quietly and `cas` carries on with status line data.
 
 Polling is off by default.
