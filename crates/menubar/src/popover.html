@@ -58,6 +58,11 @@
   .limit .glass { grid-row: 1 / span 2; }
   .limit b { font-weight: 500; align-self: end; }
   .limit .when { align-self: start; white-space: nowrap; }
+  /* A weekly limit for one model, on a line of its own under the two glasses. */
+  .scoped { grid-row: 2; grid-column: 3 / span 2; margin-top: 3px; font-size: 11px; line-height: 14px; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scoped b { font-weight: 500; color: var(--text); }
+  .scoped.over b { color: var(--over); }
+  .row[data-act]:is(:hover, :focus-visible) .scoped, .row[data-act]:is(:hover, :focus-visible) .scoped b { color: rgba(255, 255, 255, .78); }
   .limit:not(:has(.when)) b { grid-row: 1 / span 2; align-self: center; }
   .limit.over b { color: var(--over); }
   .row[data-act]:is(:hover, :focus-visible) .limit.over b { color: inherit; }
@@ -187,6 +192,13 @@
       el("span", { class: "when" }, window.resets || "\u00a0"));
   }
 
+  // "Fable only 60%": what one model has used of its own weekly limit.
+  function scoped(limit, threshold) {
+    if (!limit) return null;
+    return el("span", { class: "scoped" + (limit.pct >= threshold ? " over" : ""), title: "Weekly limit for " + limit.model + " alone" },
+      limit.model + " only ", el("b", {}, Math.round(limit.pct) + "%"), limit.resets ? " · " + limit.resets : "");
+  }
+
   // The account whose row is asking "Remove?" instead of showing its limits.
   let confirming = null;
 
@@ -216,7 +228,7 @@
       return row(null, "Used in the Claude desktop app. Its limits are shown here; terminal sessions start on another account.",
         tick(false), el("span", { class: "who" }, el("span", { class: "name" }, a.label, el("span", { class: "aside" }, "  limits only")),
           el("span", { class: "mail" }, a.organization || a.email || "\u00a0")),
-        limit(a.five, threshold), limit(a.seven, threshold));
+        limit(a.five, threshold), limit(a.seven, threshold), scoped(a.scoped, threshold));
     }
     if (!a.signed_in) {
       // A twin is signed in, but as a sign-in another row already has: one limit, twice.
@@ -232,7 +244,7 @@
     }
     return row("use:" + a.name, a.active ? "New sessions start here" : "Start new sessions here",
       tick(a.active), el("span", { class: "who" }, name, el("span", { class: "mail", title: a.organization && a.email }, a.organization || a.email || "\u00a0")),
-      limit(a.five, threshold), limit(a.seven, threshold));
+      limit(a.five, threshold), limit(a.seven, threshold), scoped(a.scoped, threshold));
   }
 
   const option = (act, on, label) => el("button", { class: "row", act, role: "menuitemcheckbox", "aria-checked": String(on) }, tick(on), label);

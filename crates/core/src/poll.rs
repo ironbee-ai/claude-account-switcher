@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 
 use crate::paths::Paths;
 use crate::profile::{Config, Profile};
-use crate::state::{self, Usage, Window};
+use crate::state::{self, Scoped, Usage, Window};
 
 /// The endpoint Claude Code's own usage view reads. It is not documented, so
 /// everything about the answer is treated as optional.
@@ -295,7 +295,26 @@ fn parse_usage(body: &str, now: i64) -> Option<Usage> {
     if json.get("five_hour").is_none() && json.get("seven_day").is_none() {
         return None;
     }
-    Some(Usage { five_hour: window("five_hour"), seven_day: window("seven_day"), updated_at: now })
+    Some(Usage { five_hour: window("five_hour"), seven_day: window("seven_day"), scoped: scoped_limit(&json), updated_at: now })
+}
+
+/// The fullest of the weekly limits that count one model only, out of the
+/// answer's list of limits. Plans without such a limit have none.
+fn scoped_limit(json: &Value) -> Option<Scoped> {
+    json.get("limits")?
+        .as_array()?
+        .iter()
+        .filter_map(|limit| {
+            let model = limit.get("scope")?.get("model")?.get("display_name")?.as_str()?;
+            let used = limit.get("percent_precise").and_then(Value::as_f64).or_else(|| limit.get("percent")?.as_f64())?;
+            let resets_at = limit
+                .get("resets_at")
+                .and_then(Value::as_str)
+                .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+                .map(|time| time.timestamp());
+            Some(Scoped { model: model.to_owned(), window: Window { used_percentage: used, resets_at } })
+        })
+        .max_by(|a, b| a.window.used_percentage.total_cmp(&b.window.used_percentage))
 }
 
 /// Ask Anthropic for one account's usage and record it.
@@ -681,6 +700,28 @@ mod tests {
         assert_eq!(usage.five_hour, Some(Window { used_percentage: 12.5, resets_at: Some(1_796_151_600) }));
         assert_eq!(usage.seven_day, Some(Window { used_percentage: 48.0, resets_at: Some(1_796_421_600) }));
         assert_eq!(usage.updated_at, 77);
+    }
+
+    #[test]
+    fn the_weekly_limit_of_one_model_is_read_from_the_list_of_limits() {
+        let body = r#"{
+            "five_hour": null,
+            "seven_day": {"utilization": 42.0, "resets_at": "2026-12-18T22:00:00.320264+00:00"},
+            "limits": [
+                {"kind": "weekly_all", "group": "weekly", "percent": 42, "resets_at": "2026-12-18T22:00:00.320264+00:00", "scope": null, "is_active": false},
+                {"kind": "weekly_scoped", "group": "weekly", "percent": 12, "scope": {"model": {"id": null, "display_name": "Other"}, "surface": null}},
+                {"kind": "weekly_scoped", "group": "weekly", "percent": 60, "percent_precise": 59.1, "resets_at": "2026-12-18T22:00:00.320485+00:00",
+                 "scope": {"model": {"id": null, "display_name": "Fable"}, "surface": null}, "is_active": true}
+            ]
+        }"#;
+        let usage = parse_usage(body, 1).unwrap();
+        let scoped = usage.scoped.clone().unwrap();
+        assert_eq!((scoped.model.as_str(), scoped.window.used_percentage), ("Fable", 59.1), "the fullest one");
+        assert_eq!(scoped.window.resets_at, usage.seven_day.unwrap().resets_at);
+        assert_eq!(usage.windows().count(), 2);
+
+        let plain = parse_usage(r#"{"five_hour": null, "seven_day": {"utilization": 3.0, "resets_at": null}, "limits": []}"#, 1).unwrap();
+        assert_eq!(plain.scoped, None);
     }
 
     #[test]

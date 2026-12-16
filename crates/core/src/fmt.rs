@@ -46,11 +46,13 @@ pub fn label(name: &str) -> String {
     }
 }
 
-/// Both windows, in the order Claude Code reports them.
+/// Both windows, in the order Claude Code reports them, then the weekly
+/// limit of a single model where the plan has one.
 pub fn usage_labels(usage: &Usage) -> Vec<String> {
     let five = usage.five_hour.map(|w| window_label("5h", w));
     let seven = usage.seven_day.map(|w| window_label("7d", w));
-    five.into_iter().chain(seven).collect()
+    let scoped = usage.scoped.as_ref().map(|scoped| window_label(&format!("7d {}", scoped.model), scoped.window));
+    five.into_iter().chain(seven).chain(scoped).collect()
 }
 
 #[cfg(test)]

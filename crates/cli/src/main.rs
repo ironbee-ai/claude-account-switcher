@@ -848,7 +848,7 @@ fn list(paths: &Paths, check: bool) -> Result<()> {
     let current = config.current_profile();
     let now = now();
 
-    let mut header = vec!["", "ACCOUNT", "SIGNED IN AS", "PLAN", "5H", "RESETS", "7D", "RESETS", "SEEN"];
+    let mut header = vec!["", "ACCOUNT", "SIGNED IN AS", "PLAN", "5H", "RESETS", "7D", "RESETS", "7D ONE MODEL", "SEEN"];
     if check {
         header.push("SIGN-IN");
     }
@@ -884,6 +884,8 @@ fn list(paths: &Paths, check: bool) -> Result<()> {
             five_reset,
             seven,
             seven_reset,
+            // The weekly limit of a single model, on plans that have one.
+            usage.scoped.as_ref().map(|s| format!("{} {}", s.model, percent(s.window))).unwrap_or_else(dash),
             stored.map(|u: Usage| age(now - u.updated_at)).unwrap_or_else(dash),
         ];
         if check {
@@ -1017,6 +1019,7 @@ mod tests {
             usage: five_hour.map(|used_percentage| Usage {
                 five_hour: Some(Window { used_percentage, resets_at: None }),
                 seven_day: None,
+                scoped: None,
                 updated_at: 0,
             }),
         }

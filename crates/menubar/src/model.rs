@@ -5,7 +5,7 @@
 use cas_core::fmt;
 use cas_core::poll::SignIn;
 use cas_core::select::{self, Candidate, Reason};
-use cas_core::state::Window;
+use cas_core::state::{Usage, Window};
 use serde::Serialize;
 
 use crate::icon::{Glyph, State};
@@ -78,6 +78,36 @@ pub struct Row {
     pub used: Option<f64>,
     pub five: Option<Meter>,
     pub seven: Option<Meter>,
+    /// The weekly limit of a single model, on plans that have one.
+    pub scoped: Option<Scope>,
+}
+
+/// A weekly limit that counts one model only.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Scope {
+    pub model: String,
+    pub pct: f64,
+    /// Left out when it empties together with the 7-day limit, as it usually does.
+    pub resets: Option<String>,
+}
+
+impl Scope {
+    fn of(usage: &Usage) -> Option<Self> {
+        let scoped = usage.scoped.as_ref()?;
+        // Worth a line only when it is the tighter of the two weekly limits.
+        if usage.seven_day.is_some_and(|week| week.used_percentage >= scoped.window.used_percentage) {
+            return None;
+        }
+        let together = match (scoped.window.resets_at, usage.seven_day.and_then(|week| week.resets_at)) {
+            (Some(own), Some(week)) => (own - week).abs() < 60,
+            _ => false,
+        };
+        Some(Self {
+            model: scoped.model.clone(),
+            pct: scoped.window.used_percentage,
+            resets: scoped.window.resets_at.filter(|_| !together).and_then(fmt::clock),
+        })
+    }
 }
 
 /// One rate-limit window as the panel draws it.
@@ -117,6 +147,7 @@ pub fn build(all: &[Candidate], preferred: usize, auto: bool, threshold: f64) ->
             used: candidate.usage.as_ref().map(|_| candidate.used()),
             five: candidate.usage.as_ref().and_then(|u| u.five_hour).map(Meter::of),
             seven: candidate.usage.as_ref().and_then(|u| u.seven_day).map(Meter::of),
+            scoped: candidate.usage.as_ref().and_then(Scope::of),
         })
         .collect();
 
@@ -190,6 +221,7 @@ mod tests {
             usage: five_hour.map(|used_percentage| Usage {
                 five_hour: Some(Window { used_percentage, resets_at: None }),
                 seven_day: None,
+                scoped: None,
                 updated_at: 0,
             }),
         }
@@ -234,6 +266,28 @@ mod tests {
         assert_eq!(model.title, "Account 1 10%");
         assert_eq!(model.note.as_deref(), Some("Default is used in the desktop app, so new sessions start on Account 1."));
         assert!(model.accounts[2].signed_out && !model.accounts[2].desktop);
+    }
+
+    #[test]
+    fn a_weekly_limit_for_one_model_is_shown_and_counts_as_how_full_the_account_is() {
+        use cas_core::state::Scoped;
+        let week = Window { used_percentage: 42.0, resets_at: Some(4_000_000_000) };
+        let fable = |resets_at| Scoped { model: "Fable".into(), window: Window { used_percentage: 95.0, resets_at } };
+        let with = |scoped| Candidate {
+            usage: Some(Usage { five_hour: None, seven_day: Some(week), scoped: Some(scoped), updated_at: 0 }),
+            ..account("default", None)
+        };
+        let model = build(&[with(fable(Some(4_000_000_020))), account("account1", Some(10.0))], 0, true, 90.0);
+        let row = &model.accounts[0];
+        assert_eq!(row.scoped, Some(Scope { model: "Fable".into(), pct: 95.0, resets: None }), "empties with the week");
+        assert_eq!(row.used, Some(95.0));
+        assert!(model.accounts[1].active, "the model's limit is what fills the account up");
+
+        let apart = build(&[with(fable(Some(4_000_100_000)))], 0, true, 90.0);
+        assert!(apart.accounts[0].scoped.as_ref().unwrap().resets.is_some());
+
+        let looser = Scoped { model: "Fable".into(), window: Window { used_percentage: 5.0, resets_at: None } };
+        assert_eq!(build(&[with(looser)], 0, true, 90.0).accounts[0].scoped, None, "the 7-day glass already says more");
     }
 
     #[test]

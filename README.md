@@ -197,6 +197,7 @@ Two things to know:
 
 - A sign-in lasts about 8 hours and only Claude Code can renew it. For an account nobody opened a session on in that time, the menu bar app starts Claude Code in the background for a few seconds (`claude --print /usage`, which sends nothing to Claude) so that it renews the sign-in itself. Without the menu bar app, start a session on the account once.
 - Anthropic allows only a few usage checks per account in a short time and shuts an account out for up to an hour after too many. `cas` asks about an account at most once every 3 minutes and waits as long as Anthropic says; `cas list` tells you when it is waiting.
+- Some plans have a weekly limit for one model on top of the one for all models. When that one is the fuller of the two, the panel adds a line under the glasses (`Fable only 60%`), `cas list` has a column for it, and it counts as how full the account is. Claude Code does not report it to the status line, so it is known only while `cas` asks Anthropic.
 
 ### The account the Claude desktop app uses
 

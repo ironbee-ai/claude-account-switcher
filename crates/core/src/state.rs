@@ -17,6 +17,17 @@ pub struct Window {
     pub resets_at: Option<i64>,
 }
 
+/// A weekly limit that counts the use of one model only, next to the one for
+/// all of them. Claude Code does not report these to status line commands;
+/// they come from asking Anthropic.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Scoped {
+    /// The model as Anthropic names it, e.g. `Fable`.
+    pub model: String,
+    #[serde(flatten)]
+    pub window: Window,
+}
+
 /// The last usage an account reported. One file per account, so sessions on
 /// different accounts never overwrite each other.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -25,6 +36,9 @@ pub struct Usage {
     pub five_hour: Option<Window>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seven_day: Option<Window>,
+    /// The fullest weekly limit for a single model, when the plan has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scoped: Option<Scoped>,
     /// Unix seconds of the report this came from.
     pub updated_at: i64,
 }
@@ -59,6 +73,7 @@ impl Usage {
         Self {
             five_hour: self.five_hour.and_then(|w| w.at(now, self.updated_at)),
             seven_day: self.seven_day.and_then(|w| w.at(now, self.updated_at)),
+            scoped: self.scoped.clone().filter(|scoped| scoped.window.at(now, self.updated_at).is_some()),
             updated_at: self.updated_at,
         }
     }
@@ -66,6 +81,11 @@ impl Usage {
     /// Fold a status line report in. Claude Code may omit either window, so a
     /// missing one keeps its previous value instead of being forgotten.
     /// Returns false when the report carries no rate-limit data at all.
+    /// Every limit there is a reading for.
+    pub fn windows(&self) -> impl Iterator<Item = Window> + '_ {
+        [self.five_hour, self.seven_day].into_iter().flatten().chain(self.scoped.iter().map(|scoped| scoped.window))
+    }
+
     fn merge(&mut self, statusline_input: &Value, now: i64) -> bool {
         let Some(limits) = statusline_input.get("rate_limits") else {
             return false;
@@ -160,14 +180,17 @@ mod tests {
         let usage = Usage {
             five_hour: Some(Window { used_percentage: 95.0, resets_at: Some(2000) }),
             seven_day: Some(Window { used_percentage: 60.0, resets_at: Some(9000) }),
+            scoped: Some(Scoped { model: "Fable".into(), window: Window { used_percentage: 70.0, resets_at: Some(9000) } }),
             updated_at: 1000,
         };
         assert_eq!(usage.at(1999).five_hour.unwrap().used_percentage, 95.0);
         let later = usage.at(2000);
         assert_eq!(later.five_hour, None, "emptied then, and unknown since");
         assert_eq!(later.seven_day.unwrap().used_percentage, 60.0);
+        assert_eq!(later.windows().count(), 2, "the week and the one model's week");
+        assert_eq!(usage.at(9000).scoped, None);
 
-        let idle = Usage { five_hour: Some(Window { used_percentage: 0.0, resets_at: None }), seven_day: None, updated_at: 1000 };
+        let idle = Usage { five_hour: Some(Window { used_percentage: 0.0, resets_at: None }), seven_day: None, scoped: None, updated_at: 1000 };
         assert!(idle.at(1000 + IDLE_TRUSTED_FOR).five_hour.is_some());
         assert_eq!(idle.at(1001 + IDLE_TRUSTED_FOR).five_hour, None, "it may have started since");
     }

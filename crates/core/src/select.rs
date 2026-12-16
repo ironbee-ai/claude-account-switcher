@@ -67,11 +67,7 @@ impl Candidate {
     /// treated as empty: trying it is the only way to find out.
     pub fn used(&self) -> f64 {
         let Some(usage) = &self.usage else { return 0.0 };
-        [usage.five_hour, usage.seven_day]
-            .into_iter()
-            .flatten()
-            .map(|w| w.used_percentage)
-            .fold(0.0, f64::max)
+        usage.windows().map(|w| w.used_percentage).fold(0.0, f64::max)
     }
 
     /// Why the account cannot be used, for one that is not signed in.
@@ -93,9 +89,8 @@ impl Candidate {
     /// When the earliest window that is over the threshold empties again.
     pub fn frees_at(&self, threshold: f64) -> Option<i64> {
         let usage = self.usage.as_ref()?;
-        [usage.five_hour, usage.seven_day]
-            .into_iter()
-            .flatten()
+        usage
+            .windows()
             .filter(|w| w.used_percentage >= threshold)
             .filter_map(|w| w.resets_at)
             // Both windows must empty before the account has room again.
@@ -130,7 +125,7 @@ pub fn candidates(paths: &Paths, config: &Config, now: i64) -> (Vec<Candidate>, 
                 // A record with both windows run out says nothing about the account.
                 usage: state::load(paths, &profile.name)
                     .map(|u| u.at(now))
-                    .filter(|u| u.five_hour.is_some() || u.seven_day.is_some()),
+                    .filter(|u| u.windows().next().is_some()),
             }
         })
         .collect();
@@ -208,6 +203,7 @@ mod tests {
             usage: (five.is_some() || seven.is_some()).then(|| Usage {
                 five_hour: five.map(window),
                 seven_day: seven.map(window),
+                scoped: None,
                 updated_at: 0,
             }),
         }
